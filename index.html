@@ -135,6 +135,23 @@ kbd{font:inherit}
 .chip:hover{box-shadow:inset 0 0 0 1.5px var(--c)}
 .chip[aria-pressed=false]{background:none;opacity:.6;text-decoration:line-through}
 .sp{flex:1}
+.picks{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 10px 9px 14px;margin-top:8px}
+.picks b{font-weight:650}
+.picks label,.pick{display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;font-size:13px}
+input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--accent);cursor:pointer;flex:none}
+.act{text-align:center;height:32px;padding:0 14px;border-radius:7px;border:1px solid var(--accent);color:var(--accent);font-weight:600;font-size:13px;white-space:nowrap}
+.act:hover{background:var(--mark)}.act.main{background:var(--accent);color:var(--panel)}.act.main:hover{opacity:.88}
+.act:disabled,.picks input:disabled{opacity:.45;cursor:default}
+.f:has(.pick input:checked){border-color:var(--accent)}
+.done{background:var(--panel);border:1px solid var(--accent);border-radius:10px;padding:14px 18px;margin:0 0 10px}
+.done h2{font-size:16px;margin:0;font-weight:650;flex:1}
+.done .row{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.done>p{margin:8px 0 0}.done summary{cursor:pointer;color:var(--accent);font-size:13px;margin-top:8px;width:fit-content}
+.chg{border-top:1px solid var(--line);padding:10px 0 2px;margin-top:10px}
+.chg .row{align-items:baseline;font-weight:600}.chg .row .t{flex:1;min-width:0}
+.chg pre{margin:6px 0 0;padding:5px 10px 5px 24px;position:relative;border-radius:6px;font:12.5px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
+.chg pre::before{position:absolute;left:9px;content:"-"}.chg pre.old{background:var(--high-bg)}.chg pre.new{background:var(--mark)}.chg pre.new::before{content:"+"}
+.chg .note{margin:6px 0 4px}
 .stale{display:flex;gap:12px;color:var(--medium);background:var(--medium-bg);border-radius:8px;padding:7px 14px;margin:8px 0 0}
 .stale .link{color:inherit;font-weight:650;text-decoration:underline}
 .sec{margin:18px 0 10px;display:block;width:100%}
@@ -142,6 +159,7 @@ kbd{font:inherit}
 .stmt{display:block;font:12.5px/1.7 var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
 .sec:hover .stmt{text-decoration:underline}
 .f{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px 15px;margin:0 0 10px;scroll-margin-top:76px}
+.top:has(.picks)~.f{scroll-margin-top:126px}
 .f.hit{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .f h3{margin:0;font-size:15.5px;font-weight:650;display:flex;align-items:baseline;gap:10px;line-height:1.5}
 .f h3 .t{flex:1;min-width:0}
@@ -165,7 +183,7 @@ a{color:var(--accent)}
   .opr{grid-template-columns:minmax(0,1fr) 44px 80px}.opr>span:nth-child(2){grid-column:1/-1;grid-row:2}.opr{gap:4px 10px}
   #out{overflow:visible;padding:14px 0 32px}.start{min-height:0}
   header{height:auto;flex-wrap:wrap;padding:12px 16px;gap:8px 10px}h1{flex:1}#where{order:9;flex-basis:100%;margin:0}
-  .btn.main kbd,.start .acts span{display:none}.top{position:static}.f{padding:13px 14px;scroll-margin-top:12px}
+  .btn.main kbd,.start .acts span{display:none}.top{position:static}.act{flex:1}.picks .sp{display:none}.picks .hint,.done h2{flex-basis:100%}.f.f.f{padding:13px 14px;scroll-margin-top:12px}
 }
 @media(max-width:520px){h1{flex-basis:calc(100% - 50px)}.bar .hint:not(.ok,.warn){visibility:hidden}header .btn{flex:1}.tool{padding:0 7px}}
 @media(prefers-reduced-motion:no-preference){.btn,.tool,.split::after{transition:background .12s,color .12s,opacity .12s}}
@@ -219,7 +237,7 @@ a{color:var(--accent)}
 <input type="file" id="file" multiple hidden>
 <script>
 "use strict";
-const BOOT = {"example": {"sql": "-- 1. 某个月各城市的销售额\nSELECT u.city, SUM(o.amount) AS amt, COUNT(DISTINCT o.user_id) AS buyers\nFROM shop.orders o\nJOIN shop.users u ON o.user_id = u.user_id\nWHERE date_format(o.dt, '%Y-%m') = '2026-11'\n  AND o.channel_no = 1001\n  AND o.user_id NOT IN (SELECT user_id FROM shop.blacklist)\nGROUP BY u.city;\n\n-- 2. 每个用户最近三笔订单\nSELECT * FROM (\n  SELECT o.*, row_number() OVER (PARTITION BY user_id ORDER BY dt DESC) AS rn\n  FROM shop.orders o\n) t\nWHERE rn IN (1, 2, 3);\n\n-- 3. 深分页\nSELECT order_id, amount FROM shop.orders\nWHERE dt >= '2026-12-01'\nORDER BY dt LIMIT 20 OFFSET 200000;\n", "ddl": "CREATE TABLE shop.orders (\n  order_id   BIGINT NOT NULL,\n  dt         DATETIME NOT NULL,\n  user_id    BIGINT NOT NULL,\n  channel_no VARCHAR(20),\n  status     TINYINT,\n  amount     DECIMAL(18, 2)\n)\nPRIMARY KEY (order_id, dt)\nPARTITION BY date_trunc('day', dt)\nDISTRIBUTED BY HASH(order_id) BUCKETS 32\nORDER BY (user_id, dt);\n\nCREATE TABLE shop.users (\n  user_id  BIGINT NOT NULL,\n  city     VARCHAR(50),\n  reg_date VARCHAR(10)\n)\nDUPLICATE KEY (user_id)\nDISTRIBUTED BY HASH(user_id) BUCKETS 16;\n\nCREATE TABLE shop.blacklist (\n  user_id BIGINT,\n  reason  VARCHAR(200)\n)\nDUPLICATE KEY (user_id)\nDISTRIBUTED BY HASH(user_id) BUCKETS 4;\n", "profile": "Query:\n  Summary:\n     - Query ID: 7c1f0a52-0000-11f0-9d3e-000000000001\n     - Start Time: 2026-12-20 10:02:11\n     - End Time: 2026-12-20 10:02:30\n     - Total: 18s742ms\n     - Query Type: Query\n     - Query State: Finished\n     - StarRocks Version: 3.5.2-example\n     - User: demo\n     - Default Db: shop\n     - Sql Statement: SELECT u.city, SUM(o.amount) AS amt, COUNT(DISTINCT o.user_id) AS buyers\nFROM shop.orders o\nJOIN shop.users u ON o.user_id = u.user_id\nWHERE date_format(o.dt, '%Y-%m') = '2026-11'\n  AND o.channel_no = 1001\n  AND o.user_id NOT IN (SELECT user_id FROM shop.blacklist)\nGROUP BY u.city\n     - Variables: parallel_fragment_exec_instance_num=1,pipeline_dop=0\n     - Collect Profile Time: 12ms\n     - IsProfileAsync: true\n  Planner:\n     - -- Parser[1] 0\n     - -- Total[1] 86ms\n     -     -- Analyzer[1] 3ms\n     -     -- Optimizer[1] 61ms\n     - -- Pending[1] 0\n     - -- Deploy[1] 14ms\n  Execution:\n     - QueryAllocatedMemoryUsage: 214.500 GB\n     - QueryCumulativeCpuTime: 6m12s\n     - QueryCumulativeNetworkTime: 1s902ms\n     - QueryCumulativeOperatorTime: 26s300ms\n     - QueryCumulativeScanTime: 13s400ms\n     - QueryExecutionWallTime: 18s610ms\n     - QueryPeakMemoryUsagePerNode: 9.640 GB\n     - QuerySpillBytes: 0.000 B\n    Fragment 0:\n       - BackendNum: 1\n       - InstanceNum: 1\n       - QueryMemoryLimit: 48.000 GB\n      Pipeline (id=0):\n         - DegreeOfParallelism: 16\n        RESULT_SINK (plan_node_id=-1):\n          CommonMetrics:\n             - OperatorTotalTime: 1.204ms\n             - PushRowNum: 312\n          UniqueMetrics:\n        EXCHANGE_SOURCE (plan_node_id=11):\n          CommonMetrics:\n             - OperatorTotalTime: 0.812ms\n             - PullRowNum: 312\n          UniqueMetrics:\n             - BytesReceived: 21.300 KB\n    Fragment 1:\n       - BackendNum: 3\n       - InstanceNum: 3\n       - QueryMemoryLimit: 48.000 GB\n      Pipeline (id=1):\n        EXCHANGE_SINK (plan_node_id=11):\n          CommonMetrics:\n             - OperatorTotalTime: 0.902ms\n             - PushRowNum: 312\n          UniqueMetrics:\n             - PartType: UNPARTITIONED\n             - BytesSent: 21.300 KB\n             - NetworkTime: 1.100ms\n        AGGREGATE_BLOCKING_SOURCE (plan_node_id=10):\n          CommonMetrics:\n             - OperatorTotalTime: 41.300ms\n             - PullRowNum: 312\n          UniqueMetrics:\n      Pipeline (id=0):\n        AGGREGATE_BLOCKING_SINK (plan_node_id=10):\n          CommonMetrics:\n             - OperatorTotalTime: 402.110ms\n               - __MAX_OF_OperatorTotalTime: 611.020ms\n               - __MIN_OF_OperatorTotalTime: 288.400ms\n             - PushRowNum: 11.482M (11482110)\n          UniqueMetrics:\n             - AggregateFunctions: sum(6: amount), multi_distinct_count(3: user_id)\n             - GroupingKeys: 9: city\n             - HashTableMemoryUsage: 912.300 MB\n             - HashTableSize: 312\n        HASH_JOIN_PROBE (plan_node_id=8):\n          CommonMetrics:\n             - OperatorTotalTime: 2s604ms\n               - __MAX_OF_OperatorTotalTime: 3s120ms\n               - __MIN_OF_OperatorTotalTime: 2s210ms\n             - PullRowNum: 11.482M (11482110)\n             - PushRowNum: 11.903M (11903377)\n          UniqueMetrics:\n             - DistributionMode: BROADCAST\n             - JoinPredicates: 3: user_id = 7: user_id\n             - JoinType: INNER_JOIN\n             - SearchHashTableTimer: 1s911ms\n        HASH_JOIN_PROBE (plan_node_id=5):\n          CommonMetrics:\n             - OperatorTotalTime: 380.200ms\n             - PullRowNum: 11.903M (11903377)\n             - PushRowNum: 11.960M (11960122)\n          UniqueMetrics:\n             - DistributionMode: BROADCAST\n             - JoinPredicates: 3: user_id = 13: user_id\n             - JoinType: NULL_AWARE_LEFT_ANTI_JOIN\n        OLAP_SCAN (plan_node_id=0):\n          CommonMetrics:\n             - OperatorTotalTime: 310.300ms\n             - PullRowNum: 11.960M (11960122)\n          UniqueMetrics:\n             - Predicates: date_format(2: dt, '%Y-%m') = '2026-11', CAST(4: channel_no AS DOUBLE) = 1001.0\n             - Rollup: orders\n             - Table: orders\n             - BytesRead: 61.204 GB\n             - IOTaskExecTime: 9s850ms\n               - __MAX_OF_IOTaskExecTime: 12s110ms\n               - __MIN_OF_IOTaskExecTime: 8s402ms\n               - ExprFilterRows: 1.788B (1788040000)\n             - IOTaskWaitTime: 420.100ms\n             - PushdownPredicates: 0\n             - RawRowsRead: 1.800B (1800000000)\n               - __MAX_OF_RawRowsRead: 38.100M (38100000)\n               - __MIN_OF_RawRowsRead: 36.900M (36900000)\n             - RowsRead: 11.960M (11960122)\n             - ScanTime: 10s270ms\n               - __MAX_OF_ScanTime: 12s530ms\n               - __MIN_OF_ScanTime: 8s800ms\n             - SegmentsReadCount: 3.210K (3210)\n             - TabletCount: 384\n      Pipeline (id=2):\n        HASH_JOIN_BUILD (plan_node_id=8):\n          CommonMetrics:\n             - OperatorTotalTime: 3s402ms\n               - __MAX_OF_OperatorTotalTime: 4s015ms\n               - __MIN_OF_OperatorTotalTime: 3s008ms\n             - PushRowNum: 60.000M (60000000)\n               - __MAX_OF_PushRowNum: 20.000M (20000000)\n               - __MIN_OF_PushRowNum: 20.000M (20000000)\n          UniqueMetrics:\n             - DistributionMode: BROADCAST\n             - JoinPredicates: 3: user_id = 7: user_id\n             - JoinType: INNER_JOIN\n             - BuildHashTableTime: 2s702ms\n             - HashTableMemoryUsage: 5.100 GB\n               - __MAX_OF_HashTableMemoryUsage: 1.700 GB\n               - __MIN_OF_HashTableMemoryUsage: 1.700 GB\n        EXCHANGE_SOURCE (plan_node_id=7):\n          CommonMetrics:\n             - OperatorTotalTime: 212.400ms\n             - PullRowNum: 60.000M (60000000)\n          UniqueMetrics:\n             - BytesReceived: 1.420 GB\n      Pipeline (id=3):\n        HASH_JOIN_BUILD (plan_node_id=5):\n          CommonMetrics:\n             - OperatorTotalTime: 1.300ms\n             - PushRowNum: 3.600K (3600)\n          UniqueMetrics:\n             - DistributionMode: BROADCAST\n             - JoinType: NULL_AWARE_LEFT_ANTI_JOIN\n             - HashTableMemoryUsage: 210.000 KB\n        EXCHANGE_SOURCE (plan_node_id=4):\n          CommonMetrics:\n             - OperatorTotalTime: 0.402ms\n             - PullRowNum: 3.600K (3600)\n          UniqueMetrics:\n             - BytesReceived: 30.100 KB\n    Fragment 2:\n       - BackendNum: 3\n       - InstanceNum: 3\n      Pipeline (id=0):\n        EXCHANGE_SINK (plan_node_id=7):\n          CommonMetrics:\n             - OperatorTotalTime: 301.700ms\n             - PushRowNum: 20.000M (20000000)\n          UniqueMetrics:\n             - PartType: UNPARTITIONED\n             - BytesSent: 1.420 GB\n             - NetworkTime: 1s610ms\n               - __MAX_OF_NetworkTime: 1s900ms\n               - __MIN_OF_NetworkTime: 1s302ms\n        OLAP_SCAN (plan_node_id=6):\n          CommonMetrics:\n             - OperatorTotalTime: 48.100ms\n             - PullRowNum: 20.000M (20000000)\n          UniqueMetrics:\n             - Rollup: users\n             - Table: users\n             - BytesRead: 402.000 MB\n             - RawRowsRead: 20.000M (20000000)\n             - RowsRead: 20.000M (20000000)\n             - ScanTime: 801.300ms\n             - TabletCount: 16\n    Fragment 3:\n       - BackendNum: 3\n       - InstanceNum: 3\n      Pipeline (id=0):\n        EXCHANGE_SINK (plan_node_id=4):\n          CommonMetrics:\n             - OperatorTotalTime: 0.700ms\n             - PushRowNum: 1.200K (1200)\n          UniqueMetrics:\n             - PartType: UNPARTITIONED\n             - BytesSent: 30.100 KB\n             - NetworkTime: 0.900ms\n        OLAP_SCAN (plan_node_id=3):\n          CommonMetrics:\n             - OperatorTotalTime: 0.310ms\n             - PullRowNum: 1.200K (1200)\n          UniqueMetrics:\n             - Rollup: blacklist\n             - Table: blacklist\n             - RawRowsRead: 1.200K (1200)\n             - RowsRead: 1.200K (1200)\n             - ScanTime: 2.100ms\n             - TabletCount: 4\n"}, "severity": {"high": "高", "medium": "中", "low": "低", "info": "提示"}, "status": {"candidate": "待确认", "confirmed": "执行计划已证实", "refuted": "执行计划已排除", "measured": "Profile 实测"}, "preservation": {"EXACT": "等价", "COND": "有条件等价", "APPROX": "近似结果", "PHYS": "不改 SQL（表结构/统计信息/参数）", "ADVISORY": "会改变查询含义，需人工判断"}, "docs": {"J-05": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "J-06": "StarRocks 源码 QuantifiedApply2JoinRule.java / JoinHelper.java", "H-01": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_hint/", "A-01": "https://docs.starrocks.io/docs/using_starrocks/distinct_values/Using_bitmap/", "S-02": "https://docs.starrocks.io/docs/faq/Sql_faq/", "C-03": "https://docs.starrocks.io/docs/faq/Sql_faq/", "S-01": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "S-03": "https://docs.starrocks.io/docs/faq/Sql_faq/", "U-01": "https://docs.starrocks.io/docs/faq/Sql_faq/", "W-01": "StarRocks 源码 PushDownPredicateRankingWindowRule.java", "C-01": "https://docs.starrocks.io/docs/sql-reference/System_variable/", "P-05": "https://docs.starrocks.io/docs/table_design/indexes/Ngram_Bloom_Filter_Index/", "P-06": "StarRocks 源码 SplitScanORToUnionRule.java", "V-01": "StarRocks 源码 SessionVariable.java", "G-01": "StarRocks.g4 各版本分支对比", "D-01": "https://docs.starrocks.io/docs/table_design/indexes/Prefix_index_sort_key/", "D-02": "https://docs.starrocks.io/docs/table_design/data_distribution/expression_partitioning/", "D-03": "https://docs.starrocks.io/docs/best_practices/bucketing/", "D-04": "https://docs.starrocks.io/docs/table_design/table_types/primary_key_table/", "D-05": "https://docs.starrocks.io/docs/best_practices/primarykey_table/", "ST-01": "https://docs.starrocks.io/docs/using_starrocks/Cost_based_optimizer/", "A-07": "StarRocks 源码 PreAggregateTurnOnRule.java", "J-02": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-01": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_operator_metrics/", "PR-02": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-03": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-04": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-06": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-07": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-08": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-09": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-10": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_operator_metrics/", "PR-11": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-12": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "P-01": "https://docs.starrocks.io/docs/faq/Sql_faq/", "P-03": "https://docs.starrocks.io/docs/best_practices/partitioning/", "P-02": "StarRocks 源码 ImplicitCastRule.java", "I-01": "https://docs.starrocks.io/docs/table_design/indexes/Prefix_index_sort_key/", "P-04": "https://docs.starrocks.io/docs/best_practices/partitioning/", "J-04": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "J-03": "https://docs.starrocks.io/docs/using_starrocks/Colocate_join/", "T-03": "https://docs.starrocks.io/docs/faq/Sql_faq/"}, "sqlName": "SQL", "ddlName": "建表语句", "engine": {"worker": "// 静态版的分析引擎：在 Web Worker 里用 Pyodide 运行同一套 Python 代码。\n// 由页面以 blob 方式启动；第一条消息给出网站地址，之后每条消息是一次分析请求。\nlet analyse = null;\n\nasync function boot({base, version, runtime, lock}) {\n  const at = name => `${base}${name}?v=${version}`;\n  const [{loadPyodide}, asm, app] = await Promise.all([\n    import(at(`${runtime}/pyodide.js`)),\n    import(at(`${runtime}/pyodide.asm.js`)),\n    fetch(at(\"app.zip\")).then(r => {\n      if (!r.ok) throw new Error(`app.zip: HTTP ${r.status}`);\n      return r.arrayBuffer();\n    }),\n  ]);\n  const py = await loadPyodide({\n    indexURL: `${base}${runtime}/`,\n    createPyodideModule: asm.default,\n    // 不安装任何额外的包，所以给一份没有包的清单，避免再去请求\n    lockFileContents: {info: lock, packages: {}},\n    packageBaseUrl: `${base}${runtime}/`,\n  });\n  py.unpackArchive(app, \"zip\", {extractDir: \"/app\"});\n  py.runPython(\"import sys; sys.path.insert(0, '/app')\");\n  const handle = py.pyimport(\"sradvisor.api\").handle_json;\n  analyse = body => {\n    const r = handle(body);\n    const [code, text] = r.toJs();\n    r.destroy();\n    return {code, text};\n  };\n}\n\nonmessage = async ({data: m}) => {\n  if (m.base) {\n    try { await boot(m); postMessage({ready: true}); }\n    catch (e) { postMessage({failed: String(e && e.stack || e)}); }\n  } else {\n    postMessage({id: m.id, ...analyse(m.body)});\n  }\n};\n", "version": "05c186ccd63c", "megabytes": 14, "runtime": "pyodide-314.0.8", "lock": {"abi_version": "2026_0", "arch": "wasm32", "platform": "emscripten_5_0_3", "python": "3.14.2"}}, "versions": ["4.2", "4.1", "4.0", "3.5", "3.4", "3.3", "3.2", "3.1", "3.0", "2.5"], "kinds": {"explain": "执行计划", "profile": "Query Profile", "dump": "Query Dump", "sql": "SQL", "ddl": "建表语句"}};
+const BOOT = {"example": {"sql": "-- 1. 某个月各城市的销售额\nSELECT u.city, SUM(o.amount) AS amt, COUNT(DISTINCT o.user_id) AS buyers\nFROM shop.orders o\nJOIN shop.users u ON o.user_id = u.user_id\nWHERE date_format(o.dt, '%Y-%m') = '2026-11'\n  AND o.channel_no = 1001\n  AND o.user_id NOT IN (SELECT user_id FROM shop.blacklist)\nGROUP BY u.city;\n\n-- 2. 每个用户最近三笔订单\nSELECT * FROM (\n  SELECT o.*, row_number() OVER (PARTITION BY user_id ORDER BY dt DESC) AS rn\n  FROM shop.orders o\n) t\nWHERE rn IN (1, 2, 3);\n\n-- 3. 深分页\nSELECT order_id, amount FROM shop.orders\nWHERE dt >= '2026-12-01'\nORDER BY dt LIMIT 20 OFFSET 200000;\n", "ddl": "CREATE TABLE shop.orders (\n  order_id   BIGINT NOT NULL,\n  dt         DATETIME NOT NULL,\n  user_id    BIGINT NOT NULL,\n  channel_no VARCHAR(20),\n  status     TINYINT,\n  amount     DECIMAL(18, 2)\n)\nPRIMARY KEY (order_id, dt)\nPARTITION BY date_trunc('day', dt)\nDISTRIBUTED BY HASH(order_id) BUCKETS 32\nORDER BY (user_id, dt);\n\nCREATE TABLE shop.users (\n  user_id  BIGINT NOT NULL,\n  city     VARCHAR(50),\n  reg_date VARCHAR(10)\n)\nDUPLICATE KEY (user_id)\nDISTRIBUTED BY HASH(user_id) BUCKETS 16;\n\nCREATE TABLE shop.blacklist (\n  user_id BIGINT,\n  reason  VARCHAR(200)\n)\nDUPLICATE KEY (user_id)\nDISTRIBUTED BY HASH(user_id) BUCKETS 4;\n", "profile": "Query:\n  Summary:\n     - Query ID: 7c1f0a52-0000-11f0-9d3e-000000000001\n     - Start Time: 2026-12-20 10:02:11\n     - End Time: 2026-12-20 10:02:30\n     - Total: 18s742ms\n     - Query Type: Query\n     - Query State: Finished\n     - StarRocks Version: 3.5.2-example\n     - User: demo\n     - Default Db: shop\n     - Sql Statement: SELECT u.city, SUM(o.amount) AS amt, COUNT(DISTINCT o.user_id) AS buyers\nFROM shop.orders o\nJOIN shop.users u ON o.user_id = u.user_id\nWHERE date_format(o.dt, '%Y-%m') = '2026-11'\n  AND o.channel_no = 1001\n  AND o.user_id NOT IN (SELECT user_id FROM shop.blacklist)\nGROUP BY u.city\n     - Variables: parallel_fragment_exec_instance_num=1,pipeline_dop=0\n     - Collect Profile Time: 12ms\n     - IsProfileAsync: true\n  Planner:\n     - -- Parser[1] 0\n     - -- Total[1] 86ms\n     -     -- Analyzer[1] 3ms\n     -     -- Optimizer[1] 61ms\n     - -- Pending[1] 0\n     - -- Deploy[1] 14ms\n  Execution:\n     - QueryAllocatedMemoryUsage: 214.500 GB\n     - QueryCumulativeCpuTime: 6m12s\n     - QueryCumulativeNetworkTime: 1s902ms\n     - QueryCumulativeOperatorTime: 26s300ms\n     - QueryCumulativeScanTime: 13s400ms\n     - QueryExecutionWallTime: 18s610ms\n     - QueryPeakMemoryUsagePerNode: 9.640 GB\n     - QuerySpillBytes: 0.000 B\n    Fragment 0:\n       - BackendNum: 1\n       - InstanceNum: 1\n       - QueryMemoryLimit: 48.000 GB\n      Pipeline (id=0):\n         - DegreeOfParallelism: 16\n        RESULT_SINK (plan_node_id=-1):\n          CommonMetrics:\n             - OperatorTotalTime: 1.204ms\n             - PushRowNum: 312\n          UniqueMetrics:\n        EXCHANGE_SOURCE (plan_node_id=11):\n          CommonMetrics:\n             - OperatorTotalTime: 0.812ms\n             - PullRowNum: 312\n          UniqueMetrics:\n             - BytesReceived: 21.300 KB\n    Fragment 1:\n       - BackendNum: 3\n       - InstanceNum: 3\n       - QueryMemoryLimit: 48.000 GB\n      Pipeline (id=1):\n        EXCHANGE_SINK (plan_node_id=11):\n          CommonMetrics:\n             - OperatorTotalTime: 0.902ms\n             - PushRowNum: 312\n          UniqueMetrics:\n             - PartType: UNPARTITIONED\n             - BytesSent: 21.300 KB\n             - NetworkTime: 1.100ms\n        AGGREGATE_BLOCKING_SOURCE (plan_node_id=10):\n          CommonMetrics:\n             - OperatorTotalTime: 41.300ms\n             - PullRowNum: 312\n          UniqueMetrics:\n      Pipeline (id=0):\n        AGGREGATE_BLOCKING_SINK (plan_node_id=10):\n          CommonMetrics:\n             - OperatorTotalTime: 402.110ms\n               - __MAX_OF_OperatorTotalTime: 611.020ms\n               - __MIN_OF_OperatorTotalTime: 288.400ms\n             - PushRowNum: 11.482M (11482110)\n          UniqueMetrics:\n             - AggregateFunctions: sum(6: amount), multi_distinct_count(3: user_id)\n             - GroupingKeys: 9: city\n             - HashTableMemoryUsage: 912.300 MB\n             - HashTableSize: 312\n        HASH_JOIN_PROBE (plan_node_id=8):\n          CommonMetrics:\n             - OperatorTotalTime: 2s604ms\n               - __MAX_OF_OperatorTotalTime: 3s120ms\n               - __MIN_OF_OperatorTotalTime: 2s210ms\n             - PullRowNum: 11.482M (11482110)\n             - PushRowNum: 11.903M (11903377)\n          UniqueMetrics:\n             - DistributionMode: BROADCAST\n             - JoinPredicates: 3: user_id = 7: user_id\n             - JoinType: INNER_JOIN\n             - SearchHashTableTimer: 1s911ms\n        HASH_JOIN_PROBE (plan_node_id=5):\n          CommonMetrics:\n             - OperatorTotalTime: 380.200ms\n             - PullRowNum: 11.903M (11903377)\n             - PushRowNum: 11.960M (11960122)\n          UniqueMetrics:\n             - DistributionMode: BROADCAST\n             - JoinPredicates: 3: user_id = 13: user_id\n             - JoinType: NULL_AWARE_LEFT_ANTI_JOIN\n        OLAP_SCAN (plan_node_id=0):\n          CommonMetrics:\n             - OperatorTotalTime: 310.300ms\n             - PullRowNum: 11.960M (11960122)\n          UniqueMetrics:\n             - Predicates: date_format(2: dt, '%Y-%m') = '2026-11', CAST(4: channel_no AS DOUBLE) = 1001.0\n             - Rollup: orders\n             - Table: orders\n             - BytesRead: 61.204 GB\n             - IOTaskExecTime: 9s850ms\n               - __MAX_OF_IOTaskExecTime: 12s110ms\n               - __MIN_OF_IOTaskExecTime: 8s402ms\n               - ExprFilterRows: 1.788B (1788040000)\n             - IOTaskWaitTime: 420.100ms\n             - PushdownPredicates: 0\n             - RawRowsRead: 1.800B (1800000000)\n               - __MAX_OF_RawRowsRead: 38.100M (38100000)\n               - __MIN_OF_RawRowsRead: 36.900M (36900000)\n             - RowsRead: 11.960M (11960122)\n             - ScanTime: 10s270ms\n               - __MAX_OF_ScanTime: 12s530ms\n               - __MIN_OF_ScanTime: 8s800ms\n             - SegmentsReadCount: 3.210K (3210)\n             - TabletCount: 384\n      Pipeline (id=2):\n        HASH_JOIN_BUILD (plan_node_id=8):\n          CommonMetrics:\n             - OperatorTotalTime: 3s402ms\n               - __MAX_OF_OperatorTotalTime: 4s015ms\n               - __MIN_OF_OperatorTotalTime: 3s008ms\n             - PushRowNum: 60.000M (60000000)\n               - __MAX_OF_PushRowNum: 20.000M (20000000)\n               - __MIN_OF_PushRowNum: 20.000M (20000000)\n          UniqueMetrics:\n             - DistributionMode: BROADCAST\n             - JoinPredicates: 3: user_id = 7: user_id\n             - JoinType: INNER_JOIN\n             - BuildHashTableTime: 2s702ms\n             - HashTableMemoryUsage: 5.100 GB\n               - __MAX_OF_HashTableMemoryUsage: 1.700 GB\n               - __MIN_OF_HashTableMemoryUsage: 1.700 GB\n        EXCHANGE_SOURCE (plan_node_id=7):\n          CommonMetrics:\n             - OperatorTotalTime: 212.400ms\n             - PullRowNum: 60.000M (60000000)\n          UniqueMetrics:\n             - BytesReceived: 1.420 GB\n      Pipeline (id=3):\n        HASH_JOIN_BUILD (plan_node_id=5):\n          CommonMetrics:\n             - OperatorTotalTime: 1.300ms\n             - PushRowNum: 3.600K (3600)\n          UniqueMetrics:\n             - DistributionMode: BROADCAST\n             - JoinType: NULL_AWARE_LEFT_ANTI_JOIN\n             - HashTableMemoryUsage: 210.000 KB\n        EXCHANGE_SOURCE (plan_node_id=4):\n          CommonMetrics:\n             - OperatorTotalTime: 0.402ms\n             - PullRowNum: 3.600K (3600)\n          UniqueMetrics:\n             - BytesReceived: 30.100 KB\n    Fragment 2:\n       - BackendNum: 3\n       - InstanceNum: 3\n      Pipeline (id=0):\n        EXCHANGE_SINK (plan_node_id=7):\n          CommonMetrics:\n             - OperatorTotalTime: 301.700ms\n             - PushRowNum: 20.000M (20000000)\n          UniqueMetrics:\n             - PartType: UNPARTITIONED\n             - BytesSent: 1.420 GB\n             - NetworkTime: 1s610ms\n               - __MAX_OF_NetworkTime: 1s900ms\n               - __MIN_OF_NetworkTime: 1s302ms\n        OLAP_SCAN (plan_node_id=6):\n          CommonMetrics:\n             - OperatorTotalTime: 48.100ms\n             - PullRowNum: 20.000M (20000000)\n          UniqueMetrics:\n             - Rollup: users\n             - Table: users\n             - BytesRead: 402.000 MB\n             - RawRowsRead: 20.000M (20000000)\n             - RowsRead: 20.000M (20000000)\n             - ScanTime: 801.300ms\n             - TabletCount: 16\n    Fragment 3:\n       - BackendNum: 3\n       - InstanceNum: 3\n      Pipeline (id=0):\n        EXCHANGE_SINK (plan_node_id=4):\n          CommonMetrics:\n             - OperatorTotalTime: 0.700ms\n             - PushRowNum: 1.200K (1200)\n          UniqueMetrics:\n             - PartType: UNPARTITIONED\n             - BytesSent: 30.100 KB\n             - NetworkTime: 0.900ms\n        OLAP_SCAN (plan_node_id=3):\n          CommonMetrics:\n             - OperatorTotalTime: 0.310ms\n             - PullRowNum: 1.200K (1200)\n          UniqueMetrics:\n             - Rollup: blacklist\n             - Table: blacklist\n             - RawRowsRead: 1.200K (1200)\n             - RowsRead: 1.200K (1200)\n             - ScanTime: 2.100ms\n             - TabletCount: 4\n"}, "severity": {"high": "高", "medium": "中", "low": "低", "info": "提示"}, "status": {"candidate": "待确认", "confirmed": "执行计划已证实", "refuted": "执行计划已排除", "measured": "Profile 实测"}, "preservation": {"EXACT": "等价", "COND": "有条件等价", "APPROX": "近似结果", "PHYS": "不改 SQL（表结构/统计信息/参数）", "ADVISORY": "会改变查询含义，需人工判断"}, "docs": {"J-05": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "J-06": "StarRocks 源码 QuantifiedApply2JoinRule.java / JoinHelper.java", "H-01": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_hint/", "A-01": "https://docs.starrocks.io/docs/using_starrocks/distinct_values/Using_bitmap/", "S-02": "https://docs.starrocks.io/docs/faq/Sql_faq/", "C-03": "https://docs.starrocks.io/docs/faq/Sql_faq/", "S-01": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "S-03": "https://docs.starrocks.io/docs/faq/Sql_faq/", "U-01": "https://docs.starrocks.io/docs/faq/Sql_faq/", "W-01": "StarRocks 源码 PushDownPredicateRankingWindowRule.java", "C-01": "https://docs.starrocks.io/docs/sql-reference/System_variable/", "P-05": "https://docs.starrocks.io/docs/table_design/indexes/Ngram_Bloom_Filter_Index/", "P-06": "StarRocks 源码 SplitScanORToUnionRule.java", "V-01": "StarRocks 源码 SessionVariable.java", "G-01": "StarRocks.g4 各版本分支对比", "D-01": "https://docs.starrocks.io/docs/table_design/indexes/Prefix_index_sort_key/", "D-02": "https://docs.starrocks.io/docs/table_design/data_distribution/expression_partitioning/", "D-03": "https://docs.starrocks.io/docs/best_practices/bucketing/", "D-04": "https://docs.starrocks.io/docs/table_design/table_types/primary_key_table/", "D-05": "https://docs.starrocks.io/docs/best_practices/primarykey_table/", "ST-01": "https://docs.starrocks.io/docs/using_starrocks/Cost_based_optimizer/", "A-07": "StarRocks 源码 PreAggregateTurnOnRule.java", "J-02": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-01": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_operator_metrics/", "PR-02": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-03": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-04": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-06": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-07": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-08": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-09": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-10": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_operator_metrics/", "PR-11": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "PR-12": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "P-01": "https://docs.starrocks.io/docs/faq/Sql_faq/", "P-03": "https://docs.starrocks.io/docs/best_practices/partitioning/", "P-02": "StarRocks 源码 ImplicitCastRule.java", "I-01": "https://docs.starrocks.io/docs/table_design/indexes/Prefix_index_sort_key/", "P-04": "https://docs.starrocks.io/docs/best_practices/partitioning/", "J-04": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "J-03": "https://docs.starrocks.io/docs/using_starrocks/Colocate_join/", "T-03": "https://docs.starrocks.io/docs/faq/Sql_faq/"}, "sqlName": "SQL", "ddlName": "建表语句", "engine": {"worker": "// 静态版的分析引擎：在 Web Worker 里用 Pyodide 运行同一套 Python 代码。\n// 由页面以 blob 方式启动；第一条消息给出网站地址，之后每条消息是一次分析请求。\nlet analyse = null;\n\nasync function boot({base, version, runtime, lock}) {\n  const at = name => `${base}${name}?v=${version}`;\n  const [{loadPyodide}, asm, app] = await Promise.all([\n    import(at(`${runtime}/pyodide.js`)),\n    import(at(`${runtime}/pyodide.asm.js`)),\n    fetch(at(\"app.zip\")).then(r => {\n      if (!r.ok) throw new Error(`app.zip: HTTP ${r.status}`);\n      return r.arrayBuffer();\n    }),\n  ]);\n  const py = await loadPyodide({\n    indexURL: `${base}${runtime}/`,\n    createPyodideModule: asm.default,\n    // 不安装任何额外的包，所以给一份没有包的清单，避免再去请求\n    lockFileContents: {info: lock, packages: {}},\n    packageBaseUrl: `${base}${runtime}/`,\n  });\n  py.unpackArchive(app, \"zip\", {extractDir: \"/app\"});\n  py.runPython(\"import sys; sys.path.insert(0, '/app')\");\n  const handle = py.pyimport(\"sradvisor.api\").handle_json;\n  analyse = body => {\n    const r = handle(body);\n    const [code, text] = r.toJs();\n    r.destroy();\n    return {code, text};\n  };\n}\n\nonmessage = async ({data: m}) => {\n  if (m.base) {\n    try { await boot(m); postMessage({ready: true}); }\n    catch (e) { postMessage({failed: String(e && e.stack || e)}); }\n  } else {\n    postMessage({id: m.id, ...analyse(m.body)});\n  }\n};\n", "version": "20ad9fa0218d", "megabytes": 14, "runtime": "pyodide-314.0.8", "lock": {"abi_version": "2026_0", "arch": "wasm32", "platform": "emscripten_5_0_3", "python": "3.14.2"}}, "versions": ["4.2", "4.1", "4.0", "3.5", "3.4", "3.3", "3.2", "3.1", "3.0", "2.5"], "kinds": {"explain": "执行计划", "profile": "Query Profile", "dump": "Query Dump", "sql": "SQL", "ddl": "建表语句"}};
 const $ = id => document.getElementById(id);
 const all = (sel, root = document) => [...root.querySelectorAll(sel)];
 const ORDER = ["high", "medium", "low", "info"];
@@ -239,7 +257,7 @@ let result = null, analysed = "", hidden = new Set(), busy = false;
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === "onclick") n.addEventListener("click", v);
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
     else if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v);
   }
   n.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
@@ -315,10 +333,14 @@ function drawText(id) {
 function setText(id, text, undo) {
   const t = $(id);
   if (undo && t.value.length < 200000 && text.length < 200000) {
-    t.focus({preventScroll: true}); t.select();
-    let ok = false;
-    try { ok = document.execCommand(text ? "insertText" : "delete", false, text); } catch { /* 用下面的方式 */ }
-    if (!ok || t.value !== text) t.value = text;
+    // insertText 的耗时随行数平方增长，几百行就会卡死页面，所以优先用 insertHTML（内容已转义）
+    const ways = !text ? [["delete"]] : [["insertHTML", `<pre>${esc(text)}</pre>`], ...(text.split("\n").length < 100 ? [["insertText", text]] : [])];
+    for (const [cmd, arg] of ways) {
+      if (t.value === text) break;
+      t.focus({preventScroll: true}); t.select();
+      try { document.execCommand(cmd, false, arg); } catch { /* 换下一种方式 */ }
+    }
+    if (t.value !== text) t.value = text;
     t.setSelectionRange(0, 0);
   } else t.value = text;
   t.scrollTop = 0; t.scrollLeft = 0;
@@ -544,9 +566,10 @@ async function format(id) {
     const text = data.text.replace(/\n$/, "");
     const tidy = text.trim() === before.trim();
     if (!tidy) {
-      const same = id === "sql" && dumpSql !== null && [dumpSql, dumpFormatted].includes(before);
+      const last = latest(), same = id === "sql" && dumpSql !== null && [dumpSql, dumpFormatted].includes(before);
       setText(id, text, true);
       if (same) dumpFormatted = $(id).value;
+      if (last && id === "sql") last.after = $(id).value;  // 只换了排版，修改记录仍然有效
       if (fresh) await analyse(true);
     }
     const k = data.kept;
@@ -577,10 +600,10 @@ async function analyse(quiet) {
     else {
       const fresh = request() === body;
       if (fresh) for (const c of data.corrected) move(c.from, c.to);  // 手动输入时选错的类型，也按内容改过来
-      result = data; analysed = fresh ? request() : body; if (!quiet) hidden = new Set(); draw(); if (!quiet) toResults();
+      picked = new Set(); result = data; analysed = fresh ? request() : body; if (!quiet) hidden = new Set(); draw(); if (!quiet) toResults();
     }
   } catch (e) { fail(e.message); }
-  finally { busy = false; $("go").disabled = false; label.textContent = "开始分析"; }
+  finally { busy = false; $("go").disabled = false; label.textContent = "开始分析"; drawPicks(); }
 }
 $("go").addEventListener("click", () => analyse());
 document.addEventListener("keydown", e => {
@@ -620,6 +643,8 @@ function toResults() {
 function showStale() {
   const s = document.querySelector(".stale");
   if (s) s.hidden = request() === analysed;
+  if ($("fix-undo")) $("fix-undo").hidden = !latest();  // 手动改过之后不再整体撤销，免得丢掉用户的修改
+  drawPicks();
 }
 function copyOld(text) {  // 有些浏览器不允许网页直接写剪贴板
   const t = el("textarea", {style: "position:fixed;opacity:0"});
@@ -651,6 +676,7 @@ function finding(f, editor) {
   const isCode = /^(ANALYZE|ALTER) TABLE/.test(f.suggestion), line = f.line && `第 ${f.line} 行`;
   return el("article", {class: "f", "data-at": editor && f.line ? `${editor}:${f.line}` : null},
     el("h3", null, el("span", {class: "sev", "data-s": f.severity}, BOOT.severity[f.severity]), el("span", {class: "t"}, f.title),
+      f.fix && el("label", {class: "pick"}, el("input", {type: "checkbox", "data-fix": f.fix, onchange: e => { e.target.checked ? picked.add(f.fix) : picked.delete(f.fix); drawPicks(); }}), "选中修改"),
       line && (editor ? el("button", {class: "link", title: "在左侧定位", onclick: () => jump(editor, f.line)}, line) : el("span", {class: "hint"}, line))),
     el("div", {class: "meta"},
       f.table && el("span", null, f.table), (f.tier !== "SQL" || f.status !== "candidate") && el("span", null, BOOT.status[f.status]), el("span", null, f.rule),
@@ -672,6 +698,89 @@ function dots(id, findings) {
     n.title = fs.map(f => f.title).join("\n") + "\n点击查看";
   }
   sent[id] = by;
+}
+
+/* ---- 自动修改 ---- */
+let picked = new Set(), rounds = [];  // rounds：每次修改的 {before, after, explain, applied, skipped}
+const latest = () => { const x = rounds[rounds.length - 1]; return x && x.after === $("sql").value ? x : null; };
+const fixables = () => result.statements.flatMap(s => s.findings).filter(f => f.fix);
+const risky = fs => fs.filter(f => f.preservation !== "EXACT").length;
+function pickBar(total) {
+  const fs = fixables();
+  if (!fs.length) return null;
+  const levels = ORDER.filter(s => fs.some(f => f.severity === s));
+  return el("div", {class: "picks", role: "group", "aria-label": "自动修改"},
+    el("b", null, "自动修改"),
+    levels.map(s => {
+      const ids = fs.filter(f => f.severity === s).map(f => f.fix);
+      const box = el("input", {type: "checkbox", "data-level": s});
+      box.addEventListener("change", () => { for (const i of ids) box.checked ? picked.add(i) : picked.delete(i); drawPicks(); });
+      return el("label", null, box, `${BOOT.severity[s]}（${ids.length}）`);
+    }),
+    el("span", {class: "hint"}, total > fs.length ? `另外 ${total - fs.length} 条要手动处理` : ""),
+    el("span", {class: "sp"}),
+    el("button", {class: "act", id: "fix-some", onclick: () => fix([...picked])}, "修改选中的"),
+    el("button", {class: "act main", id: "fix-all", onclick: () => fix(fs.map(f => f.fix))}, `全部修改（${fs.length}）`));
+}
+function drawPicks() {  // 只更新勾选状态，不重画整页
+  if (!result || !document.querySelector(".picks")) return;
+  const fs = fixables(), stale = busy || request() !== analysed;
+  for (const i of all("[data-fix]")) { i.checked = picked.has(Number(i.dataset.fix)); i.disabled = stale; }
+  for (const i of all("[data-level]")) {
+    const own = fs.filter(f => f.severity === i.dataset.level), n = own.filter(f => picked.has(f.fix)).length;
+    i.checked = n === own.length; i.indeterminate = n > 0 && n < own.length; i.disabled = stale;
+  }
+  $("fix-some").textContent = picked.size ? `修改选中的（${picked.size}）` : "修改选中的";
+  $("fix-all").textContent = `全部修改（${fs.length}）`;
+  $("fix-some").disabled = stale || !picked.size; $("fix-all").disabled = stale;
+}
+async function fix(ids) {
+  if (busy || !ids.length || request() !== analysed) return;
+  const body = analysed, before = $("sql").value, explain = slots.explain;
+  busy = true; drawPicks(); $("fix-all").textContent = "修改中…";
+  let done;
+  try {
+    const {ok, data} = await engine(JSON.stringify({...JSON.parse(body), fix: ids}));
+    if (request() !== body) return;  // 等待时用户又改了内容，以用户的为准
+    if (!ok) return fail(data.error);
+    done = data;
+  } catch (e) { return fail(e.message); }
+  finally { busy = false; drawPicks(); }
+  if (!latest()) rounds = [];
+  if (done.applied.length) {
+    if (explain.trim()) setPlan("");  // 执行计划是改之前的，不能再用来核对
+    setText("sql", done.sql, true);
+  }
+  rounds.push({before, after: $("sql").value, explain, applied: done.applied, skipped: done.skipped});
+  await analyse(true); toResults();
+}
+function setPlan(text) { slots.explain = text; if (kind === "explain") pick("explain"); else drawKinds(); }
+async function undoFix() {
+  const x = latest();
+  if (!x || busy) return;
+  rounds.pop();
+  if (x.explain.trim()) setPlan(x.explain);
+  setText("sql", x.before, true);
+  await analyse(true); toResults();
+}
+function doneView() {
+  const x = latest();
+  if (!x) return null;
+  const list = rounds.flatMap(r => r.applied.map(a => ({...a, now: r === x}))), n = risky(list), skipped = x.skipped;
+  const change = a => el("div", {class: "chg"},
+    el("div", {class: "row"}, el("span", {class: "sev", "data-s": a.severity}, BOOT.severity[a.severity]), el("span", {class: "t"}, a.title),
+      a.now && el("button", {class: "link", title: "在左侧定位", onclick: () => jump("sql", a.line)}, `第 ${a.line} 行`)),
+    a.before && painted("pre", {class: "old"}, a.before), a.after ? painted("pre", {class: "new"}, a.after) : el("p", {class: "note"}, "已删除"),
+    a.preservation !== "EXACT" && el("p", {class: "note"}, "请核对：" + a.condition));
+  return el("section", {class: "done", "aria-label": "修改结果"},
+    el("div", {class: "row"}, el("h2", null, list.length ? `已修改 ${list.length} 处` : "没有修改"),
+      el("button", {class: "act", id: "fix-undo", onclick: undoFix}, "撤销这次修改"),
+      list.length > 0 && el("button", {class: "act main", onclick: saveSql}, "下载改后的 SQL")),
+    n > 0 && el("p", null, `其中 ${n} 处只有满足条件时结果才不变，上线前请逐条核对。`),
+    x.explain.trim() && el("p", {class: "note"}, "原来的执行计划是修改前的，已移除。重新 EXPLAIN 后可以再贴进来核对。"),
+    list.length > 0 && slots.profile.trim() && el("p", {class: "note"}, "下面的执行概况来自修改前的 Profile。重新执行后贴入新的 Profile，才能看到改后的效果。"),
+    skipped.length > 0 && el("p", {class: "note"}, `${skipped.length} 处没有修改：${skipped[0].title}，${skipped[0].reason}`),
+    list.length > 0 && el("details", list.length <= 10 ? {open: ""} : null, el("summary", null, "改了什么"), list.map(change)));
 }
 
 function profileView(p, show) {
@@ -700,9 +809,10 @@ function draw() {
       el("span", null, BOOT.severity[s]), " ", el("b", null, String(n))));
   const parts = [el("div", {class: "top"},
     el("div", {class: "sum"}, chips.length ? chips : el("b", null, "　没有发现问题"), el("span", {class: "hint"}, result.summary.split("；")[0]),
-      el("span", {class: "sp"}), el("button", {class: "link", onclick: save}, "下载报告")),
+      el("span", {class: "sp"}), own && el("button", {class: "link", onclick: saveSql}, "下载 SQL"), el("button", {class: "link", onclick: save}, "下载报告")),
+    pickBar(every.length),
     el("p", {class: "stale", hidden: ""}, "输入已经改过，下面还是上一次的结果。", el("button", {class: "link", onclick: () => analyse()}, "重新分析")))];
-  parts.push(...result.corrected.map(c => el("p", {class: "note"}, c.text)), ...result.notes.map(n => el("p", {class: "note"}, n)));
+  parts.push(doneView(), ...result.corrected.map(c => el("p", {class: "note"}, c.text)), ...result.notes.map(n => el("p", {class: "note"}, n)));
   if (result.profile) parts.push(...profileView(result.profile, show));
   result.statements.forEach((s, i) => {
     parts.push(el("button", {class: "sec", title: own && "在左侧定位", onclick: () => own && jump(own, s.line)},
@@ -717,7 +827,7 @@ function draw() {
   const ts = result.tables.filter(show);
   if (ts.length) parts.push(el("div", {class: "sec"}, el("h2", null, "建表语句检查")), ...ts.map(f => finding(f, place(f))));
   const at = $("out").scrollTop;
-  $("out").replaceChildren(...parts);
+  $("out").replaceChildren(...parts.filter(Boolean));
   $("out").scrollTop = at;
   if (request() === analysed) {
     dots("sql", [...inSql, ...result.tables.filter(f => place(f) === "sql")]);
@@ -725,10 +835,12 @@ function draw() {
   }
   showStale();
 }
-function save() {
-  const a = el("a", {href: URL.createObjectURL(new Blob([result.html], {type: "text/html"})), download: "starrocks-sql-report.html"});
+function download(text, type, name) {
+  const a = el("a", {href: URL.createObjectURL(new Blob([text], {type})), download: name});
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+const save = () => download(result.html, "text/html", "starrocks-sql-report.html");
+const saveSql = () => download($("sql").value.replace(/\n*$/, "\n"), "application/sql;charset=utf-8", latest() ? "optimized.sql" : "query.sql");
 
 pick(kind);
 for (const id of editors) changed(id);
