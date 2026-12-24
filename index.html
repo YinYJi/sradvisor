@@ -116,7 +116,6 @@ select{font:inherit;color:var(--fg);height:30px;padding:0 6px;border:1px solid v
 .step.done i::after{content:"";width:5px;height:10px;border:solid var(--panel);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
 .step b{font-size:16px}.step span{color:var(--dim);font-size:13px}.step p{grid-column:2/-1;margin:0;color:var(--dim)}
 .start .acts{display:flex;gap:18px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:22px}
-.start .acts button{height:38px;padding:0 18px;border-radius:8px;background:var(--accent);color:var(--panel);font-weight:650}
 kbd{font:inherit}
 
 .prof{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:0 0 10px}
@@ -183,7 +182,7 @@ a{color:var(--accent)}
   .opr{grid-template-columns:minmax(0,1fr) 44px 80px}.opr>span:nth-child(2){grid-column:1/-1;grid-row:2}.opr{gap:4px 10px}
   #out{overflow:visible;padding:14px 0 32px}.start{min-height:0}
   header{height:auto;flex-wrap:wrap;padding:12px 16px;gap:8px 10px}h1{flex:1}#where{order:9;flex-basis:100%;margin:0}
-  .btn.main kbd,.start .acts span{display:none}.top{position:static}.act{flex:1}.picks .sp{display:none}.picks .hint,.done h2{flex-basis:100%}.f.f.f{padding:13px 14px;scroll-margin-top:12px}
+  .btn.main kbd,.start .acts span+span{display:none}.top{position:static}.act{flex:1}.picks .sp{display:none}.picks .hint,.done h2{flex-basis:100%}.f.f.f{padding:13px 14px;scroll-margin-top:12px}
 }
 @media(max-width:520px){h1{flex-basis:calc(100% - 50px)}.bar .hint:not(.ok,.warn){visibility:hidden}header .btn{flex:1}.tool{padding:0 7px}}
 @media(prefers-reduced-motion:no-preference){.btn,.tool,.split::after{transition:background .12s,color .12s,opacity .12s}}
@@ -230,7 +229,7 @@ a{color:var(--accent)}
       <button class="step" data-go="ddl"><i></i><b>建表语句</b><span>推荐</span><p>检查分区能否裁剪、有没有隐式类型转换、索引和分桶是否合理</p></button>
       <button class="step" data-go="profile"><i></i><b>Query Profile</b><span>查慢查询时推荐</span><p>看时间实际花在哪：无效扫描、数据倾斜、广播过大、行数膨胀、落盘</p></button>
       <button class="step" data-go="explain"><i></i><b>执行计划</b><span>可选</span><p>不用执行查询，就能确认或排除前面的结论，发现缺少统计信息</p></button>
-      <div class="acts"><button id="example2">载入示例看看效果</button><span class="hint"><kbd class="fk"></kbd> 格式化　<kbd class="gk"></kbd> 分析</span></div>
+      <div class="acts"><span class="hint">想先看看效果，可以点页面顶部的“载入示例”</span><span class="hint"><kbd class="fk"></kbd> 格式化　<kbd class="gk"></kbd> 分析</span></div>
     </div>
   </section>
 </main>
@@ -615,15 +614,15 @@ document.addEventListener("keydown", e => {
     if (id === "sql" || id === "ddl") format(id); else format("sql").then(() => format("ddl"));
   }
 });
-function example(show) {
+function example() {
   const typed = ["sql", "ddl", ...Object.keys(slots)].some(w => read(w).trim()) && $("sql").value !== BOOT.example.sql;
   if (typed && !confirm("载入示例会替换现在的输入，继续吗？")) return;
   for (const k in slots) put(k, "");
   pick("profile"); $("version").value = "";
   setText("sql", BOOT.example.sql); setText("ddl", BOOT.example.ddl);
-  if (show) analyse(); else say("sql", "示例已载入，点“开始分析”看结果", "ok");
+  say("sql", "示例已载入，点“开始分析”看结果", "ok");
 }
-for (const id of ["example", "example2"]) if (BOOT.example) $(id).addEventListener("click", () => example(id === "example2")); else $(id).hidden = true;
+if (BOOT.example) $("example").addEventListener("click", example); else $("example").hidden = true;
 for (const b of all(".step")) b.addEventListener("click", () => {
   const box = boxOf(b.dataset.go);
   if (b.dataset.go in slots) pick(b.dataset.go);
@@ -706,10 +705,13 @@ function dots(id, findings) {
 let picked = new Set(), rounds = [];  // rounds：每次修改的 {before, after, explain, applied, skipped}
 const latest = () => { const x = rounds[rounds.length - 1]; return x && x.after === $("sql").value ? x : null; };
 const fixables = () => result.statements.flatMap(s => s.findings).filter(f => f.fix);
+const shown = () => fixables().filter(f => !hidden.has(f.severity));  // 被筛选隐藏的不改，免得改了没看到的内容
+const chosen = () => shown().map(f => f.fix).filter(i => picked.has(i));
+const fixed = () => !!latest() && rounds.some(r => r.applied.length > 0);  // 正在显示“下载改后的 SQL”
 const risky = fs => fs.filter(f => f.preservation !== "EXACT").length;
 function pickBar(total) {
-  const fs = fixables();
-  if (!fs.length) return null;
+  const every = fixables(), fs = shown(), off = every.length - fs.length;
+  if (!every.length) return null;
   const levels = ORDER.filter(s => fs.some(f => f.severity === s));
   return el("div", {class: "picks", role: "group", "aria-label": "自动修改"},
     el("b", null, "自动修改"),
@@ -719,22 +721,22 @@ function pickBar(total) {
       box.addEventListener("change", () => { for (const i of ids) box.checked ? picked.add(i) : picked.delete(i); drawPicks(); });
       return el("label", null, box, `${BOOT.severity[s]}（${ids.length}）`);
     }),
-    el("span", {class: "hint"}, total > fs.length ? `另外 ${total - fs.length} 条要手动处理` : ""),
+    el("span", {class: "hint"}, [total > every.length && `另外 ${total - every.length} 条要手动处理`, off && `隐藏的 ${off} 条不会改`].filter(Boolean).join("，")),
     el("span", {class: "sp"}),
-    el("button", {class: "act", id: "fix-some", onclick: () => fix([...picked])}, "修改选中的"),
-    el("button", {class: "act main", id: "fix-all", onclick: () => fix(fs.map(f => f.fix))}, `全部修改（${fs.length}）`));
+    el("button", {class: "act", id: "fix-some", onclick: () => fix(chosen())}, "修改选中的"),
+    el("button", {class: "act main", id: "fix-all", onclick: () => fix(shown().map(f => f.fix))}, `全部修改（${fs.length}）`));
 }
 function drawPicks() {  // 只更新勾选状态，不重画整页
   if (!result || !document.querySelector(".picks")) return;
-  const fs = fixables(), stale = busy || request() !== analysed;
+  const fs = shown(), n = chosen().length, stale = busy || request() !== analysed;
   for (const i of all("[data-fix]")) { i.checked = picked.has(Number(i.dataset.fix)); i.disabled = stale; }
   for (const i of all("[data-level]")) {
-    const own = fs.filter(f => f.severity === i.dataset.level), n = own.filter(f => picked.has(f.fix)).length;
-    i.checked = n === own.length; i.indeterminate = n > 0 && n < own.length; i.disabled = stale;
+    const own = fs.filter(f => f.severity === i.dataset.level), k = own.filter(f => picked.has(f.fix)).length;
+    i.checked = k === own.length; i.indeterminate = k > 0 && k < own.length; i.disabled = stale;
   }
-  $("fix-some").textContent = picked.size ? `修改选中的（${picked.size}）` : "修改选中的";
+  $("fix-some").textContent = n ? `修改选中的（${n}）` : "修改选中的";
   $("fix-all").textContent = `全部修改（${fs.length}）`;
-  $("fix-some").disabled = stale || !picked.size; $("fix-all").disabled = stale;
+  $("fix-some").disabled = stale || !n; $("fix-all").disabled = stale || !fs.length;
 }
 async function fix(ids) {
   if (busy || !ids.length || request() !== analysed) return;
@@ -811,7 +813,7 @@ function draw() {
       el("span", null, BOOT.severity[s]), " ", el("b", null, String(n))));
   const parts = [el("div", {class: "top"},
     el("div", {class: "sum"}, chips.length ? chips : el("b", null, "　没有发现问题"), el("span", {class: "hint"}, result.summary.split("；")[0]),
-      el("span", {class: "sp"}), own && el("button", {class: "link", onclick: saveSql}, "下载 SQL"), el("button", {class: "link", onclick: save}, "下载报告")),
+      el("span", {class: "sp"}), own && !fixed() && el("button", {class: "link", onclick: saveSql}, "下载 SQL"), el("button", {class: "link", onclick: save}, "下载报告")),
     pickBar(every.length),
     el("p", {class: "stale", hidden: ""}, "输入已经改过，下面还是上一次的结果。", el("button", {class: "link", onclick: () => analyse()}, "重新分析")))];
   parts.push(doneView(), ...result.corrected.map(c => el("p", {class: "note"}, c.text)), ...result.notes.map(n => el("p", {class: "note"}, n)));
