@@ -5,135 +5,208 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>StarRocks SQL 优化建议</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230c3b40'/%3E%3Cpath d='M8 10h16M8 16h10M8 22h5' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M18 22l3 3 5-7' fill='none' stroke='%2371dccb' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{
   color-scheme:light dark;
-  --bg:#f4f6f7;--panel:#fff;--fg:#17212a;--dim:#5b6872;--line:#d8dee2;--code:#eef2f4;
-  --accent:#0b6b74;--on-accent:#fff;--mark:#d5eaec;
-  --high:#b3261e;--medium:#8a5300;--low:#1f5fae;--info:#5b6872;
+  --head:#0c3b40;--on-head:#fff;--head-dim:#b4d0d1;--head-line:#3a6468;--go:#71dccb;--go-hover:#93e9db;--on-go:#062a2d;
+  --bg:#e9eeed;--panel:#fff;--sunk:#f5f8f7;--fg:#14211f;--dim:#56655f;--line:#d3dcd9;--code:#f1f5f4;
+  --accent:#0a6a70;--mark:#d3ecea;
+  --high:#b3201a;--high-bg:#fde7e4;--medium:#855000;--medium-bg:#fdeecb;--low:#1b5ba8;--low-bg:#e2edfb;--info:#53615c;--info-bg:#e6ebe9;
+  --kw:#0b5fa5;--fn:#7a3e9d;--str:#98510a;--num:#0a7a55;--com:#6b7a74;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 @media(prefers-color-scheme:dark){:root{
-  --bg:#11181c;--panel:#182126;--fg:#e4eaed;--dim:#9aa8b1;--line:#2d3a41;--code:#212d33;
-  --accent:#5cc0c9;--on-accent:#0b1a1d;--mark:#1e4349;
-  --high:#ff8f85;--medium:#e9b152;--low:#8ab8f5;--info:#9aa8b1;
+  --head:#0a2b2f;--head-line:#2c5357;
+  --bg:#0c1312;--panel:#151e1d;--sunk:#111918;--fg:#e3ebe8;--dim:#9baba5;--line:#2a3735;--code:#1c2726;
+  --accent:#6fd0c8;--mark:#1d4644;
+  --high:#ff9a90;--high-bg:#4a1d1a;--medium:#f0bd60;--medium-bg:#43300b;--low:#94c0fa;--low-bg:#1a3457;--info:#a9b8b2;--info-bg:#28332f;
+  --kw:#86bdf5;--fn:#d0a4ee;--str:#e9b27a;--num:#79d3ab;--com:#84958e;
 }}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);
   font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
 button,input,textarea{font:inherit;color:inherit}
-button{cursor:pointer;background:none;border:0;padding:0}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
-header{display:flex;align-items:center;gap:16px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
-h1{font-size:16px;margin:0;font-weight:600;white-space:nowrap}
-header p{margin:0;color:var(--dim);font-size:13px;flex:1;min-width:0}
-.btn{padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel);white-space:nowrap}
-.btn:hover{border-color:var(--accent)}
-.btn.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
-.btn:disabled{opacity:.55;cursor:default}
+header{display:flex;align-items:center;gap:12px;padding:0 20px;height:60px;flex:none;background:var(--head);color:var(--on-head)}
+header svg{flex:none}
+header :focus-visible{outline-color:var(--go)}
+h1{font-size:18px;margin:0;font-weight:650;white-space:nowrap}
+#where{margin:0 0 0 8px;color:var(--head-dim);font-size:13px;flex:1;min-width:0}
+.btn{text-align:center;padding:0 16px;height:36px;border:1px solid var(--head-line);border-radius:8px;white-space:nowrap}
+.btn:hover{border-color:var(--go)}
+.btn.main{background:var(--go);border-color:var(--go);color:var(--on-go);font-weight:650}
+.btn.main:hover{background:var(--go-hover)}
+.btn.main kbd{font:inherit;font-weight:500;opacity:.75;margin-left:8px}
+.btn:disabled{opacity:.6;cursor:default}
 
-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr)}
-#inputs{display:flex;flex-direction:column;min-height:0;overflow-y:auto;background:var(--panel);border-right:1px solid var(--line)}
-.field{display:flex;flex-direction:column;min-height:0;border-bottom:1px solid var(--line)}
-.field.sql{flex:3 0 220px}.field.ddl{flex:2 0 170px}
-.bar{display:flex;align-items:baseline;gap:10px;padding:8px 16px}
-.bar label{font-weight:600;white-space:nowrap}
-.bar .hint{color:var(--dim);font-size:12.5px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(320px,var(--left,45%)) 12px minmax(320px,1fr);padding:12px 0 12px 12px}
+#inputs{display:flex;flex-direction:column;min-height:0;min-width:0;overflow-y:auto}
+.field,#more{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.field{display:flex;flex-direction:column}
+.field.sql{flex:var(--top,58) 1 0;min-height:150px}.field.ddl{flex:calc(100 - var(--top,58)) 1 0;min-height:130px}
+.split{position:relative;flex:none;touch-action:none;border-radius:6px}
+.split::after{content:"";position:absolute;inset:0;margin:auto;border-radius:9px;background:var(--dim);opacity:.35}
+.split:hover::after,.split.on::after,.split:focus-visible::after{background:var(--accent);opacity:1}
+.split.v{cursor:col-resize}.split.v::after{width:4px;height:36px}
+.split.h{cursor:row-resize;height:12px}.split.h::after{width:36px;height:4px}
+.bar{display:flex;align-items:center;gap:4px;padding:0 8px 0 14px;height:42px;flex:none}
+.bar label{font-weight:650;font-size:14.5px;white-space:nowrap}
+.hint{color:var(--dim);font-size:13px}
+.bar .hint{flex:1;min-width:0;margin-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .hint.ok{color:var(--accent)}.bar .hint.warn{color:var(--medium)}
+.tool{padding:0 10px;height:28px;border-radius:6px;font-size:13px;color:var(--dim);white-space:nowrap}
+.tool:hover{background:var(--code);color:var(--fg)}
+.tool.strong{color:var(--accent);font-weight:600}
+.tool:disabled{opacity:.5;cursor:default}
 .link{color:var(--accent);font-size:13px;white-space:nowrap}
 .link:hover{text-decoration:underline}
-.editor{flex:1;min-height:0;display:flex;font:13px/20px var(--mono);border-top:1px solid var(--line)}
-.gutter{overflow:hidden;padding:8px 0;min-width:42px;text-align:right;color:var(--dim);background:var(--bg);user-select:none}
-.gutter div{padding:0 8px 0 6px;height:20px}
-.gutter .on{background:var(--mark);color:var(--fg);font-weight:600}
-textarea{flex:1;min-width:0;border:0;outline:0;resize:none;background:transparent;padding:8px 12px;font:inherit;
-  white-space:pre;overflow:auto;tab-size:2}
-textarea:focus-visible{outline:0}
-.editor:focus-within{box-shadow:inset 2px 0 var(--accent)}
-.drop{background:var(--mark)}
-details{padding:0 0 4px}
-summary{cursor:pointer;padding:9px 16px;font-weight:600}
-summary span{font-weight:400;color:var(--dim);font-size:12.5px;margin-left:6px}
-details .editor{height:150px;border-bottom:1px solid var(--line)}
-.row{display:flex;align-items:center;gap:10px;padding:8px 16px;flex-wrap:wrap}
-.row input[type=text]{width:90px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
-.row .hint{color:var(--dim);font-size:12.5px}
 
-#out{overflow-y:auto;padding:18px 24px 60px}
-#out>*{max-width:820px}
-.empty{color:var(--dim);margin-top:12vh;text-align:center;margin-inline:auto}
-.empty b{display:block;color:var(--fg);font-size:16px;font-weight:600;margin-bottom:6px}
-.error{border:1px solid var(--high);color:var(--high);border-radius:8px;padding:10px 14px;margin:0 0 14px}
-.top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.chip{padding:3px 12px;border:1px solid var(--line);border-radius:99px;background:var(--panel);font-size:13px}
-.chip b{font-variant-numeric:tabular-nums}
-.chip[aria-pressed=false]{opacity:.45;text-decoration:line-through}
-.top .sp{flex:1}
-.stale{color:var(--medium);font-size:13px;margin:10px 0 0}
-h2{font-size:14px;margin:26px 0 8px;font-weight:600}
-.stmt{display:block;width:100%;text-align:left;font:12.5px/1.6 var(--mono);color:var(--dim);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stmt:hover{color:var(--accent)}
-.f{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:13px 16px;margin:10px 0}
-.f h3{margin:0;font-size:14.5px;font-weight:600}
-.high{color:var(--high)}.medium{color:var(--medium)}.low{color:var(--low)}.info{color:var(--info)}
-.meta{color:var(--dim);font-size:12.5px;display:flex;flex-wrap:wrap;gap:2px 12px;margin:1px 0 6px}
-.f p{margin:6px 0}
-.ev{margin:6px 0;padding:0;list-style:none;font:12.5px/1.6 var(--mono);color:var(--dim);overflow-wrap:anywhere}
-.lab{font-weight:600}
-.fix{display:flex;align-items:flex-start;gap:10px;background:var(--code);border-radius:6px;padding:9px 12px;margin:8px 0}
+.editor{flex:1;min-height:0;display:flex;font:13px/20px var(--mono);border-top:1px solid var(--line)}
+.gutter{overflow:hidden;padding:8px 0;min-width:46px;flex:none;text-align:right;color:var(--dim);background:var(--sunk);user-select:none}
+.gutter div{padding:0 10px 0 16px;height:20px;position:relative}
+.gutter .on{background:var(--mark);color:var(--fg)}
+.gutter [data-s]{cursor:pointer;font-weight:700;color:var(--c)}
+.gutter [data-s]::before{content:"";position:absolute;left:6px;top:6px;width:8px;height:8px;border-radius:9px;background:var(--c)}
+.pad{flex:1;min-width:0;position:relative;overflow:hidden}
+.pad pre,.pad textarea{margin:0;padding:8px 12px;font:inherit;white-space:pre;tab-size:2;letter-spacing:0}
+.pad pre{position:absolute;left:0;top:0;min-width:100%;pointer-events:none;will-change:transform}
+.pad textarea{position:absolute;inset:0;width:100%;height:100%;border:0;outline:0;resize:none;background:none;overflow:auto;color:transparent;caret-color:var(--fg)}
+.pad.plain textarea{color:inherit}.pad.plain pre{display:none}
+.pad textarea::placeholder{color:var(--dim);opacity:1}
+.pad textarea::selection{background:color-mix(in srgb,var(--accent) 28%,transparent)}
+.field:focus-within{border-color:var(--accent)}
+.drop{background:var(--mark)}
+.k{color:var(--kw);font-weight:600}.n{color:var(--fn)}.s{color:var(--str)}.d{color:var(--num)}.c{color:var(--com)}
+
+#more{margin-top:12px;flex:none}
+summary{cursor:pointer;padding:0 14px;height:42px;display:flex;align-items:center;gap:8px;font-weight:650;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";width:7px;height:7px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(-45deg);margin-right:2px}
+[open]>summary::before{transform:rotate(45deg)}
+summary .hint{font-weight:400}
+#more .editor{height:140px;border-bottom:1px solid var(--line)}
+#more .bar{border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;padding:7px 14px;flex-wrap:wrap}
+.row input[type=text]{width:90px;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.lab{font-weight:650}
+
+#out{overflow-y:auto;min-width:0;padding:0 16px 40px 4px;container-type:inline-size}
+#out>*{max-width:1180px;margin-inline:auto}
+.start{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:clamp(20px,5cqi,44px);min-height:100%;display:flex;flex-direction:column;justify-content:center}
+#out:has(.start){padding-bottom:0}
+.start h2{font-size:clamp(24px,4.4cqi,34px);line-height:1.2;margin:0 0 8px;font-weight:700;text-wrap:balance}
+.start>p{margin:0 0 24px;color:var(--dim);font-size:15px;max-width:44em}
+.step{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:2px 14px;width:100%;padding:16px 4px;border-top:1px solid var(--line);align-items:start}
+.step:hover b{color:var(--accent)}
+.step i{grid-row:span 2;width:24px;height:24px;border-radius:99px;border:2px solid var(--line);margin-top:1px;display:grid;place-items:center}
+.step.done i{background:var(--accent);border-color:var(--accent)}
+.step.done i::after{content:"";width:5px;height:10px;border:solid var(--panel);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.step b{font-size:16px}.step span{color:var(--dim);font-size:13px}.step p{grid-column:2/-1;margin:0;color:var(--dim)}
+.start .acts{display:flex;gap:18px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:22px}
+.start .acts button{height:38px;padding:0 18px;border-radius:8px;background:var(--accent);color:var(--panel);font-weight:650}
+kbd{font:inherit}
+
+.error{border:1px solid var(--high);background:var(--high-bg);color:var(--high);border-radius:10px;padding:11px 16px;margin-bottom:12px}
+.top{position:sticky;top:0;z-index:2;background:var(--bg);padding-bottom:10px}
+.sum{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px 8px 8px;flex-wrap:wrap}
+.chip{display:flex;align-items:baseline;gap:7px;padding:3px 13px;border-radius:7px;background:var(--b);color:var(--c);font-weight:600}
+.chip b{font-size:20px;line-height:1.5;font-variant-numeric:tabular-nums}
+.chip:hover{box-shadow:inset 0 0 0 1.5px var(--c)}
+.chip[aria-pressed=false]{background:none;opacity:.6;text-decoration:line-through}
+.sp{flex:1}
+.stale{display:flex;gap:12px;color:var(--medium);background:var(--medium-bg);border-radius:8px;padding:7px 14px;margin:8px 0 0}
+.stale .link{color:inherit;font-weight:650;text-decoration:underline}
+.sec{margin:18px 0 10px;display:block;width:100%}
+.sec h2{font-size:16px;margin:0;font-weight:650;display:flex;gap:10px;align-items:baseline}
+.stmt{display:block;font:12.5px/1.7 var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
+.sec:hover .stmt{text-decoration:underline}
+.f{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px 15px;margin:0 0 10px;scroll-margin-top:76px}
+.f.hit{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.f h3{margin:0;font-size:15.5px;font-weight:650;display:flex;align-items:baseline;gap:10px;line-height:1.5}
+.f h3 .t{flex:1;min-width:0}
+.sev{flex:none;font-size:12.5px;font-weight:650;border-radius:5px;padding:1px 8px;background:var(--b);color:var(--c)}
+[data-s=high]{--c:var(--high);--b:var(--high-bg)}[data-s=medium]{--c:var(--medium);--b:var(--medium-bg)}
+[data-s=low]{--c:var(--low);--b:var(--low-bg)}[data-s=info]{--c:var(--info);--b:var(--info-bg)}
+.meta{color:var(--dim);font-size:13px;display:flex;flex-wrap:wrap;gap:0 14px;margin:2px 0 8px}
+.f p{margin:0 0 8px}
+.ev{margin:0 0 10px;padding:0;list-style:none;font:12.5px/1.65 var(--mono);color:var(--dim);overflow-wrap:anywhere}
+.do{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.do>:last-child,.why>:last-child{margin-bottom:0}
+@container(min-width:960px){.f .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}.do{border-top:0;padding-top:0;margin-top:0;border-left:1px solid var(--line);padding-left:28px}}
+.fix{display:flex;align-items:flex-start;gap:10px;background:var(--code);border-radius:8px;padding:9px 12px;margin:0 0 8px}
 .fix pre{flex:1;min-width:0;margin:0;font:13px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
-.note{color:var(--dim);font-size:13px;margin:6px 0}
+.note{color:var(--dim);font-size:13px;margin:0 0 8px}
 a{color:var(--accent)}
 .f code{font:12.5px var(--mono);background:var(--code);border-radius:4px;padding:1px 5px}
 @media(max-width:900px){
-  body{height:auto}main{display:block}#inputs{border-right:0;overflow:visible}
-  .field.sql,.field.ddl{flex:none}.field.sql .editor{height:260px;flex:none}.field.ddl .editor{height:200px;flex:none}
-  #out{overflow:visible;padding:18px 16px 48px}header{flex-wrap:wrap;padding:10px 16px}header p{flex-basis:100%;margin-top:-12px}
-  h1{flex-basis:100%}.empty{margin-top:32px}
+  html,body{height:auto}main{display:block;padding:12px}.split.v{display:none}.split.h{cursor:default;pointer-events:none}.split.h::after{display:none}
+  #inputs{overflow:visible}.field.sql,.field.ddl{flex:none;height:300px}.field.ddl{height:240px}
+  #out{overflow:visible;padding:14px 0 32px}.start{min-height:0}
+  header{height:auto;flex-wrap:wrap;padding:12px 16px;gap:8px 10px}h1{flex:1}#where{order:9;flex-basis:100%;margin:0}
+  .btn.main kbd,.start .acts span{display:none}.top{position:static}.f{padding:13px 14px;scroll-margin-top:12px}
 }
+@media(max-width:520px){h1{flex-basis:calc(100% - 50px)}.bar .hint:not(.ok,.warn){visibility:hidden}header .btn{flex:1}.tool{padding:0 7px}}
+@media(prefers-reduced-motion:no-preference){.btn,.tool,.split::after{transition:background .12s,color .12s,opacity .12s}}
 </style>
 </head>
 <body>
 <header>
+  <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h22M4 15h13M4 23h7" stroke="#fff"/><path d="M17 23l4 4 8-10" stroke="#71dccb"/></svg>
   <h1>StarRocks SQL 优化建议</h1>
   <p id="where">在本机分析，SQL 不会离开这台电脑</p>
   <button class="btn" id="example">载入示例</button>
-  <button class="btn main" id="go" title="⌘ 或 Ctrl + 回车">开始分析</button>
+  <button class="btn main" id="go"><span>开始分析</span><kbd></kbd></button>
 </header>
 <main>
   <section id="inputs" aria-label="输入">
     <div class="field sql">
-      <div class="bar"><label for="sql">SQL</label><span class="hint">可以有多条，用分号隔开</span><button class="link" data-open="sql">打开文件</button></div>
-      <div class="editor"><div class="gutter" aria-hidden="true"></div><textarea id="sql" spellcheck="false" autocapitalize="off"></textarea></div>
+      <div class="bar"><label for="sql">SQL</label><span class="hint" id="sql-hint" role="status">可以有多条，用分号隔开</span>
+        <button class="tool strong" data-format="sql">格式化</button><button class="tool" data-copy="sql">复制</button><button class="tool" data-clear="sql">清空</button><button class="tool" data-open="sql">打开文件</button></div>
+      <div class="editor"><div class="gutter"></div><div class="pad"><pre aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="在这里粘贴 SQL，也可以把 .sql 文件拖进来"></textarea></div></div>
     </div>
+    <div class="split h" id="split-h" role="separator" aria-orientation="horizontal" aria-label="调整 SQL 和建表语句的高度" tabindex="0" title="拖动调整高度，双击恢复"></div>
     <div class="field ddl">
-      <div class="bar"><label for="ddl">建表语句</label><span class="hint">用 SHOW CREATE TABLE 导出</span><button class="link" data-open="ddl">打开文件</button></div>
-      <div class="editor"><div class="gutter" aria-hidden="true"></div><textarea id="ddl" spellcheck="false" autocapitalize="off"></textarea></div>
+      <div class="bar"><label for="ddl">建表语句</label><span class="hint" id="ddl-hint" role="status">用 SHOW CREATE TABLE 导出</span>
+        <button class="tool strong" data-format="ddl">格式化</button><button class="tool" data-copy="ddl">复制</button><button class="tool" data-clear="ddl">清空</button><button class="tool" data-open="ddl">打开文件</button></div>
+      <div class="editor"><div class="gutter"></div><div class="pad"><pre aria-hidden="true"></pre><textarea id="ddl" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="粘贴这些 SQL 用到的建表语句，结论会准很多"></textarea></div></div>
     </div>
     <details id="more">
-      <summary>更多输入<span>执行计划、Query Dump、版本</span></summary>
-      <div class="bar"><label for="explain">执行计划</label><span class="hint">EXPLAIN COSTS 的输出，只支持单条 SQL</span><button class="link" data-open="explain">打开文件</button></div>
-      <div class="editor"><div class="gutter" aria-hidden="true"></div><textarea id="explain" spellcheck="false" autocapitalize="off"></textarea></div>
+      <summary>更多输入<span class="hint">执行计划、Query Dump、版本</span></summary>
+      <div class="bar"><label for="explain">执行计划</label><span class="hint" id="explain-hint">EXPLAIN COSTS 的输出，只支持单条 SQL</span><button class="tool" data-clear="explain">清空</button><button class="tool" data-open="explain">打开文件</button></div>
+      <div class="editor"><div class="gutter"></div><div class="pad plain"><pre aria-hidden="true"></pre><textarea id="explain" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div></div>
       <div class="row"><span class="lab">Query Dump</span><span class="hint" id="dumpname">未选择</span>
         <button class="link" data-open="dump">打开文件</button><button class="link" id="dumpclear" hidden>移除</button></div>
-      <div class="row"><label class="lab" for="version">StarRocks 版本</label><input type="text" id="version" placeholder="如 3.5"><span class="hint">检查语法是否兼容，可不填</span></div>
+      <div class="row"><label class="lab" for="version">StarRocks 版本</label><input type="text" id="version" placeholder="如 3.5" autocomplete="off"><span class="hint">检查语法是否兼容，可不填</span></div>
     </details>
   </section>
+  <div class="split v" id="split-v" role="separator" aria-orientation="vertical" aria-label="调整左右宽度" tabindex="0" title="拖动调整宽度，双击恢复"></div>
   <section id="out" aria-label="结果" aria-live="polite">
-    <div class="empty"><b>还没有结果</b>在左侧粘贴 SQL，最好附上建表语句，然后点“开始分析”。</div>
+    <div class="start">
+      <h2>给得越全，结论越准</h2>
+      <p>检查 SQL 写法、表设计和执行计划，指出问题所在的行，并给出可以直接复制的改写。</p>
+      <button class="step" data-go="sql"><i></i><b>SQL</b><span>必填，或只给建表语句</span><p>发现写法问题：NOT IN 子查询、深分页、缺少连接条件、重复扫描</p></button>
+      <button class="step" data-go="ddl"><i></i><b>建表语句</b><span>推荐</span><p>检查分区能否裁剪、有没有隐式类型转换、索引和分桶是否合理</p></button>
+      <button class="step" data-go="explain"><i></i><b>执行计划</b><span>可选</span><p>确认或排除前面的结论，发现缺少统计信息、广播大表</p></button>
+      <div class="acts"><button id="example2">载入示例看看效果</button><span class="hint"><kbd class="fk"></kbd> 格式化　<kbd class="gk"></kbd> 分析</span></div>
+    </div>
   </section>
 </main>
 <input type="file" id="file" multiple hidden>
 <script>
 "use strict";
-const BOOT = {"example": {"sql": "-- 1. 某个月各城市的销售额\nSELECT u.city, SUM(o.amount) AS amt, COUNT(DISTINCT o.user_id) AS buyers\nFROM shop.orders o\nJOIN shop.users u ON o.user_id = u.user_id\nWHERE date_format(o.dt, '%Y-%m') = '2026-11'\n  AND o.channel_no = 1001\n  AND o.user_id NOT IN (SELECT user_id FROM shop.blacklist)\nGROUP BY u.city;\n\n-- 2. 每个用户最近三笔订单\nSELECT * FROM (\n  SELECT o.*, row_number() OVER (PARTITION BY user_id ORDER BY dt DESC) AS rn\n  FROM shop.orders o\n) t\nWHERE rn IN (1, 2, 3);\n\n-- 3. 深分页\nSELECT order_id, amount FROM shop.orders\nWHERE dt >= '2026-12-01'\nORDER BY dt LIMIT 20 OFFSET 200000;\n", "ddl": "CREATE TABLE shop.orders (\n  order_id   BIGINT NOT NULL,\n  dt         DATETIME NOT NULL,\n  user_id    BIGINT NOT NULL,\n  channel_no VARCHAR(20),\n  status     TINYINT,\n  amount     DECIMAL(18, 2)\n)\nPRIMARY KEY (order_id, dt)\nPARTITION BY date_trunc('day', dt)\nDISTRIBUTED BY HASH(order_id) BUCKETS 32\nORDER BY (user_id, dt);\n\nCREATE TABLE shop.users (\n  user_id  BIGINT NOT NULL,\n  city     VARCHAR(50),\n  reg_date VARCHAR(10)\n)\nDUPLICATE KEY (user_id)\nDISTRIBUTED BY HASH(user_id) BUCKETS 16;\n\nCREATE TABLE shop.blacklist (\n  user_id BIGINT,\n  reason  VARCHAR(200)\n)\nDUPLICATE KEY (user_id)\nDISTRIBUTED BY HASH(user_id) BUCKETS 4;\n"}, "severity": {"high": "高", "medium": "中", "low": "低", "info": "提示"}, "status": {"candidate": "待确认", "confirmed": "执行计划已证实", "refuted": "执行计划已排除"}, "preservation": {"EXACT": "等价", "COND": "有条件等价", "APPROX": "近似结果", "PHYS": "不改 SQL（表结构/统计信息/参数）", "ADVISORY": "会改变查询含义，需人工判断"}, "docs": {"J-05": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "J-06": "StarRocks 源码 QuantifiedApply2JoinRule.java / JoinHelper.java", "H-01": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_hint/", "A-01": "https://docs.starrocks.io/docs/using_starrocks/distinct_values/Using_bitmap/", "S-02": "https://docs.starrocks.io/docs/faq/Sql_faq/", "C-03": "https://docs.starrocks.io/docs/faq/Sql_faq/", "S-01": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "S-03": "https://docs.starrocks.io/docs/faq/Sql_faq/", "U-01": "https://docs.starrocks.io/docs/faq/Sql_faq/", "W-01": "StarRocks 源码 PushDownPredicateRankingWindowRule.java", "C-01": "https://docs.starrocks.io/docs/sql-reference/System_variable/", "P-05": "https://docs.starrocks.io/docs/table_design/indexes/Ngram_Bloom_Filter_Index/", "P-06": "StarRocks 源码 SplitScanORToUnionRule.java", "V-01": "StarRocks 源码 SessionVariable.java", "G-01": "StarRocks.g4 各版本分支对比", "D-01": "https://docs.starrocks.io/docs/table_design/indexes/Prefix_index_sort_key/", "D-02": "https://docs.starrocks.io/docs/table_design/data_distribution/expression_partitioning/", "D-03": "https://docs.starrocks.io/docs/best_practices/bucketing/", "D-04": "https://docs.starrocks.io/docs/table_design/table_types/primary_key_table/", "D-05": "https://docs.starrocks.io/docs/best_practices/primarykey_table/", "ST-01": "https://docs.starrocks.io/docs/using_starrocks/Cost_based_optimizer/", "A-07": "StarRocks 源码 PreAggregateTurnOnRule.java", "J-02": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "P-01": "https://docs.starrocks.io/docs/faq/Sql_faq/", "P-03": "https://docs.starrocks.io/docs/best_practices/partitioning/", "P-02": "StarRocks 源码 ImplicitCastRule.java", "I-01": "https://docs.starrocks.io/docs/table_design/indexes/Prefix_index_sort_key/", "P-04": "https://docs.starrocks.io/docs/best_practices/partitioning/", "J-04": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "J-03": "https://docs.starrocks.io/docs/using_starrocks/Colocate_join/", "T-03": "https://docs.starrocks.io/docs/faq/Sql_faq/"}, "sqlName": "SQL", "ddlName": "建表语句", "engine": {"worker": "// 静态版的分析引擎：在 Web Worker 里用 Pyodide 运行同一套 Python 代码。\n// 由页面以 blob 方式启动；第一条消息给出网站地址，之后每条消息是一次分析请求。\nlet analyse = null;\n\nasync function boot({base, version, runtime, lock}) {\n  const at = name => `${base}${name}?v=${version}`;\n  const [{loadPyodide}, asm, app] = await Promise.all([\n    import(at(`${runtime}/pyodide.js`)),\n    import(at(`${runtime}/pyodide.asm.js`)),\n    fetch(at(\"app.zip\")).then(r => {\n      if (!r.ok) throw new Error(`app.zip: HTTP ${r.status}`);\n      return r.arrayBuffer();\n    }),\n  ]);\n  const py = await loadPyodide({\n    indexURL: `${base}${runtime}/`,\n    createPyodideModule: asm.default,\n    // 不安装任何额外的包，所以给一份没有包的清单，避免再去请求\n    lockFileContents: {info: lock, packages: {}},\n    packageBaseUrl: `${base}${runtime}/`,\n  });\n  py.unpackArchive(app, \"zip\", {extractDir: \"/app\"});\n  py.runPython(\"import sys; sys.path.insert(0, '/app')\");\n  const handle = py.pyimport(\"sradvisor.api\").handle_json;\n  analyse = body => {\n    const r = handle(body);\n    const [code, text] = r.toJs();\n    r.destroy();\n    return {code, text};\n  };\n}\n\nonmessage = async ({data: m}) => {\n  if (m.base) {\n    try { await boot(m); postMessage({ready: true}); }\n    catch (e) { postMessage({failed: String(e && e.stack || e)}); }\n  } else {\n    postMessage({id: m.id, ...analyse(m.body)});\n  }\n};\n", "version": "5a434fa2fa22", "megabytes": 14, "runtime": "pyodide-314.0.8", "lock": {"abi_version": "2026_0", "arch": "wasm32", "platform": "emscripten_5_0_3", "python": "3.14.2"}}};
+const BOOT = {"example": {"sql": "-- 1. 某个月各城市的销售额\nSELECT u.city, SUM(o.amount) AS amt, COUNT(DISTINCT o.user_id) AS buyers\nFROM shop.orders o\nJOIN shop.users u ON o.user_id = u.user_id\nWHERE date_format(o.dt, '%Y-%m') = '2026-11'\n  AND o.channel_no = 1001\n  AND o.user_id NOT IN (SELECT user_id FROM shop.blacklist)\nGROUP BY u.city;\n\n-- 2. 每个用户最近三笔订单\nSELECT * FROM (\n  SELECT o.*, row_number() OVER (PARTITION BY user_id ORDER BY dt DESC) AS rn\n  FROM shop.orders o\n) t\nWHERE rn IN (1, 2, 3);\n\n-- 3. 深分页\nSELECT order_id, amount FROM shop.orders\nWHERE dt >= '2026-12-01'\nORDER BY dt LIMIT 20 OFFSET 200000;\n", "ddl": "CREATE TABLE shop.orders (\n  order_id   BIGINT NOT NULL,\n  dt         DATETIME NOT NULL,\n  user_id    BIGINT NOT NULL,\n  channel_no VARCHAR(20),\n  status     TINYINT,\n  amount     DECIMAL(18, 2)\n)\nPRIMARY KEY (order_id, dt)\nPARTITION BY date_trunc('day', dt)\nDISTRIBUTED BY HASH(order_id) BUCKETS 32\nORDER BY (user_id, dt);\n\nCREATE TABLE shop.users (\n  user_id  BIGINT NOT NULL,\n  city     VARCHAR(50),\n  reg_date VARCHAR(10)\n)\nDUPLICATE KEY (user_id)\nDISTRIBUTED BY HASH(user_id) BUCKETS 16;\n\nCREATE TABLE shop.blacklist (\n  user_id BIGINT,\n  reason  VARCHAR(200)\n)\nDUPLICATE KEY (user_id)\nDISTRIBUTED BY HASH(user_id) BUCKETS 4;\n"}, "severity": {"high": "高", "medium": "中", "low": "低", "info": "提示"}, "status": {"candidate": "待确认", "confirmed": "执行计划已证实", "refuted": "执行计划已排除"}, "preservation": {"EXACT": "等价", "COND": "有条件等价", "APPROX": "近似结果", "PHYS": "不改 SQL（表结构/统计信息/参数）", "ADVISORY": "会改变查询含义，需人工判断"}, "docs": {"J-05": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "J-06": "StarRocks 源码 QuantifiedApply2JoinRule.java / JoinHelper.java", "H-01": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_hint/", "A-01": "https://docs.starrocks.io/docs/using_starrocks/distinct_values/Using_bitmap/", "S-02": "https://docs.starrocks.io/docs/faq/Sql_faq/", "C-03": "https://docs.starrocks.io/docs/faq/Sql_faq/", "S-01": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "S-03": "https://docs.starrocks.io/docs/faq/Sql_faq/", "U-01": "https://docs.starrocks.io/docs/faq/Sql_faq/", "W-01": "StarRocks 源码 PushDownPredicateRankingWindowRule.java", "C-01": "https://docs.starrocks.io/docs/sql-reference/System_variable/", "P-05": "https://docs.starrocks.io/docs/table_design/indexes/Ngram_Bloom_Filter_Index/", "P-06": "StarRocks 源码 SplitScanORToUnionRule.java", "V-01": "StarRocks 源码 SessionVariable.java", "G-01": "StarRocks.g4 各版本分支对比", "D-01": "https://docs.starrocks.io/docs/table_design/indexes/Prefix_index_sort_key/", "D-02": "https://docs.starrocks.io/docs/table_design/data_distribution/expression_partitioning/", "D-03": "https://docs.starrocks.io/docs/best_practices/bucketing/", "D-04": "https://docs.starrocks.io/docs/table_design/table_types/primary_key_table/", "D-05": "https://docs.starrocks.io/docs/best_practices/primarykey_table/", "ST-01": "https://docs.starrocks.io/docs/using_starrocks/Cost_based_optimizer/", "A-07": "StarRocks 源码 PreAggregateTurnOnRule.java", "J-02": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "P-01": "https://docs.starrocks.io/docs/faq/Sql_faq/", "P-03": "https://docs.starrocks.io/docs/best_practices/partitioning/", "P-02": "StarRocks 源码 ImplicitCastRule.java", "I-01": "https://docs.starrocks.io/docs/table_design/indexes/Prefix_index_sort_key/", "P-04": "https://docs.starrocks.io/docs/best_practices/partitioning/", "J-04": "https://docs.starrocks.io/docs/best_practices/query_tuning/query_profile_tuning_recipes/", "J-03": "https://docs.starrocks.io/docs/using_starrocks/Colocate_join/", "T-03": "https://docs.starrocks.io/docs/faq/Sql_faq/"}, "sqlName": "SQL", "ddlName": "建表语句", "engine": {"worker": "// 静态版的分析引擎：在 Web Worker 里用 Pyodide 运行同一套 Python 代码。\n// 由页面以 blob 方式启动；第一条消息给出网站地址，之后每条消息是一次分析请求。\nlet analyse = null;\n\nasync function boot({base, version, runtime, lock}) {\n  const at = name => `${base}${name}?v=${version}`;\n  const [{loadPyodide}, asm, app] = await Promise.all([\n    import(at(`${runtime}/pyodide.js`)),\n    import(at(`${runtime}/pyodide.asm.js`)),\n    fetch(at(\"app.zip\")).then(r => {\n      if (!r.ok) throw new Error(`app.zip: HTTP ${r.status}`);\n      return r.arrayBuffer();\n    }),\n  ]);\n  const py = await loadPyodide({\n    indexURL: `${base}${runtime}/`,\n    createPyodideModule: asm.default,\n    // 不安装任何额外的包，所以给一份没有包的清单，避免再去请求\n    lockFileContents: {info: lock, packages: {}},\n    packageBaseUrl: `${base}${runtime}/`,\n  });\n  py.unpackArchive(app, \"zip\", {extractDir: \"/app\"});\n  py.runPython(\"import sys; sys.path.insert(0, '/app')\");\n  const handle = py.pyimport(\"sradvisor.api\").handle_json;\n  analyse = body => {\n    const r = handle(body);\n    const [code, text] = r.toJs();\n    r.destroy();\n    return {code, text};\n  };\n}\n\nonmessage = async ({data: m}) => {\n  if (m.base) {\n    try { await boot(m); postMessage({ready: true}); }\n    catch (e) { postMessage({failed: String(e && e.stack || e)}); }\n  } else {\n    postMessage({id: m.id, ...analyse(m.body)});\n  }\n};\n", "version": "3db2ef5916a2", "megabytes": 14, "runtime": "pyodide-314.0.8", "lock": {"abi_version": "2026_0", "arch": "wasm32", "platform": "emscripten_5_0_3", "python": "3.14.2"}}};
 const $ = id => document.getElementById(id);
+const all = (sel, root = document) => [...root.querySelectorAll(sel)];
 const ORDER = ["high", "medium", "low", "info"];
 const editors = ["sql", "ddl", "explain"];
-let dump = null, result = null, analysed = "", hidden = new Set(), marked = null, busy = false;
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+const narrow = () => matchMedia("(max-width:900px)").matches;
+let dump = null, result = null, analysed = "", hidden = new Set(), busy = false;
 
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -144,17 +217,77 @@ function el(tag, attrs, ...kids) {
   n.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
   return n;
 }
+$("go").lastElementChild.textContent = mac ? "⌘↵" : "Ctrl+↵";
+all(".gk").forEach(n => { n.textContent = mac ? "⌘↵" : "Ctrl+Enter"; });
+all(".fk").forEach(n => { n.textContent = mac ? "⌥⇧F" : "Alt+Shift+F"; });
+
+/* ---- 语法高亮 ---- */
+const KEYWORDS = new Set(("add aggregate all alter analyze and anti array as asc async between bigint binary bitmap boolean broadcast buckets by case cast char comment create cross cube current date datetime decimal default delete desc distinct distributed double drop duplicate else end engine except exists explain external false first float following from full group grouping having hll if in index inner insert int integer intersect interval into is join json key largeint last lateral left less like limit list map materialized maxvalue minus not null nulls offset on or order outer outfile over overwrite partition preceding primary properties qualify random range refresh regexp replace right rlike rollup row rows select semi set smallint start string struct sum table temporary text than then tinyint true unbounded union unique update using values varbinary varchar view when where with").split(" "));
+const NOT_CALL = new Set("all and any as between by char decimal distinct exists from hash if in index interval into join key like not on or over partition properties range select then union using values varchar when where".split(" "));
+const LEX = /(--[^\n]*|#[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|('(?:[^'\\]|\\[\s\S]|'')*(?:'|$)|"(?:[^"\\]|\\[\s\S]|"")*(?:"|$))|(`[^`]*(?:`|$))|(\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b)|([\p{L}_$@][\p{L}\p{N}_$@]*)/giu;
+const esc = s => s.replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
+function paint(sql) {  // 返回转义过的 HTML
+  let html = "", at = 0;
+  for (const m of sql.matchAll(LEX)) {
+    html += esc(sql.slice(at, m.index));
+    at = m.index + m[0].length;
+    let c = m[1] ? "c" : m[2] ? "s" : m[4] ? "d" : "";
+    if (m[5]) {
+      const w = m[0].toLowerCase(), call = sql[at] === "(";
+      if (sql[m.index - 1] !== "." && KEYWORDS.has(w) && (!call || NOT_CALL.has(w))) c = "k";
+      else if (call) c = "n";
+    }
+    html += c ? `<span class="${c}">${esc(m[0])}</span>` : esc(m[0]);
+  }
+  return html + esc(sql.slice(at));
+}
+function painted(tag, attrs, sql) { const n = el(tag, attrs); n.innerHTML = paint(sql); return n; }
 
 /* ---- 编辑区 ---- */
-const gutterOf = id => $(id).parentElement.firstElementChild;
+const gutterOf = id => $(id).closest(".editor").firstElementChild;
+const hints = Object.fromEntries(editors.map(id => [id, $(id + "-hint").textContent]));
+let sent = {};  // 每个编辑框当前的行号标记：行 -> 级别
+function say(id, text, kind) {
+  const h = $(id + "-hint");
+  h.textContent = text || hints[id]; h.title = text || ""; h.className = "hint" + (text ? " " + kind : "");
+}
 function drawGutter(id) {
   const g = gutterOf(id), n = $(id).value.split("\n").length;
-  if (g.childElementCount !== n) g.replaceChildren(...Array.from({length: n}, (_, i) => el("div", null, String(i + 1))));
-  g.scrollTop = $(id).scrollTop;
+  while (g.childElementCount > n) g.lastElementChild.remove();
+  if (g.childElementCount < n) g.append(...Array.from({length: n - g.childElementCount}, (_, i) => el("div", null, String(g.childElementCount + i + 1))));
+  follow(id);
 }
-function setText(id, text) { $(id).value = text; $(id).scrollTop = 0; $(id).scrollLeft = 0; changed(id); }
-function changed(id) { drawGutter(id); unmark(); showStale(); }
-function unmark() { if (marked) marked.classList.remove("on"); marked = null; }
+function follow(id) {
+  const t = $(id);
+  gutterOf(id).scrollTop = t.scrollTop;
+  t.previousElementSibling.style.transform = `translate(${-t.scrollLeft}px,${-t.scrollTop}px)`;
+}
+function drawText(id) {
+  if (id === "explain") return;
+  const t = $(id), plain = t.value.length > 200000 || !t.value;  // 太长时不高亮，保证输入流畅
+  t.parentElement.classList.toggle("plain", plain);
+  t.previousElementSibling.innerHTML = plain ? "" : paint(t.value) + "\n";
+}
+// undo 为真时走浏览器的编辑命令，用户可以撤销
+function setText(id, text, undo) {
+  const t = $(id);
+  if (undo && t.value.length < 200000 && text.length < 200000) {
+    t.focus({preventScroll: true}); t.select();
+    let ok = false;
+    try { ok = document.execCommand(text ? "insertText" : "delete", false, text); } catch { /* 用下面的方式 */ }
+    if (!ok || t.value !== text) t.value = text;
+    t.setSelectionRange(0, 0);
+  } else t.value = text;
+  t.scrollTop = 0; t.scrollLeft = 0;
+  changed(id);
+}
+function changed(id) { drawText(id); drawGutter(id); unmark(); clearDots(id); say(id); drawSteps(); showStale(); }
+function unmark() { all(".gutter .on").forEach(n => n.classList.remove("on")); }
+function clearDots(id) {
+  if (!sent[id]) return;
+  for (const n of all("[data-s]", gutterOf(id))) { n.removeAttribute("data-s"); n.removeAttribute("title"); }
+  delete sent[id];
+}
 function jump(id, line) {
   const t = $(id), lines = t.value.split("\n");
   if (line > lines.length) return;
@@ -163,27 +296,59 @@ function jump(id, line) {
   t.setSelectionRange(start, start + lines[line - 1].length);
   t.scrollTop = Math.max(0, (line - 1) * 20 - t.clientHeight / 3);
   t.scrollLeft = 0;
-  drawGutter(id); unmark();
-  marked = gutterOf(id).children[line - 1]; marked.classList.add("on");
-  if (matchMedia("(max-width:900px)").matches) t.scrollIntoView({block: "center"});
+  follow(id); unmark();
+  gutterOf(id).children[line - 1].classList.add("on");
+  if (narrow()) t.scrollIntoView({block: "center"});
 }
 for (const id of editors) {
   $(id).addEventListener("input", () => changed(id));
-  $(id).addEventListener("scroll", () => { gutterOf(id).scrollTop = $(id).scrollTop; });
-  const box = $(id).parentElement;
+  $(id).addEventListener("scroll", () => follow(id));
+  const box = $(id).closest(".editor");
   box.addEventListener("dragover", e => { e.preventDefault(); box.classList.add("drop"); });
   box.addEventListener("dragleave", () => box.classList.remove("drop"));
   box.addEventListener("drop", e => {
     box.classList.remove("drop");
     if (e.dataTransfer.files.length) { e.preventDefault(); load(id, [...e.dataTransfer.files]); }
   });
-  drawGutter(id);
+  gutterOf(id).addEventListener("click", e => {
+    const line = e.target.dataset.s && Number(e.target.textContent);
+    if (line) reveal(id, line);
+  });
 }
 $("version").addEventListener("input", showStale);
+for (const b of all("[data-clear]")) b.addEventListener("click", () => { setText(b.dataset.clear, "", true); $(b.dataset.clear).focus(); });
+for (const b of all("[data-copy]")) b.addEventListener("click", copy(() => $(b.dataset.copy).value));
+
+/* ---- 分栏 ---- */
+function splitter(id, name, dflt, measure, min, max) {
+  const s = $(id), root = document.documentElement.style, key = "sradvisor" + name;
+  let now = dflt;
+  const set = v => {
+    now = Math.min(max, Math.max(min, v)); root.setProperty(name, name === "--left" ? now + "%" : now);
+    s.setAttribute("aria-valuenow", Math.round(now)); s.setAttribute("aria-valuemin", min); s.setAttribute("aria-valuemax", max);
+  };
+  const keep = () => { try { localStorage.setItem(key, now); } catch { /* 不记也能用 */ } };
+  s.addEventListener("pointerdown", e => { s.setPointerCapture(e.pointerId); s.classList.add("on"); e.preventDefault(); });
+  s.addEventListener("pointermove", e => { if (s.classList.contains("on")) set(measure(e)); });
+  for (const t of ["pointerup", "pointercancel"]) s.addEventListener(t, () => { s.classList.remove("on"); keep(); });
+  s.addEventListener("dblclick", () => { set(dflt); keep(); });
+  s.addEventListener("keydown", e => {
+    const d = {ArrowLeft: -2, ArrowUp: -2, ArrowRight: 2, ArrowDown: 2}[e.key];
+    if (d) { e.preventDefault(); set(now + d); keep(); }
+  });
+  let saved = null;
+  try { saved = parseFloat(localStorage.getItem(key)); } catch { /* 用默认值 */ }
+  set(saved || dflt);
+}
+splitter("split-v", "--left", 45, e => { const r = document.querySelector("main").getBoundingClientRect(); return (e.clientX - r.left - 12) / (r.width - 12) * 100; }, 25, 70);
+splitter("split-h", "--top", 58, e => {
+  const a = document.querySelector(".field.sql").getBoundingClientRect(), b = document.querySelector(".field.ddl").getBoundingClientRect();
+  return (e.clientY - a.top) / (b.bottom - a.top) * 100;
+}, 20, 80);
 
 /* ---- 文件 ---- */
 let target = null;
-for (const b of document.querySelectorAll("[data-open]"))
+for (const b of all("[data-open]"))
   b.addEventListener("click", () => { target = b.dataset.open; $("file").multiple = target === "sql" || target === "ddl"; $("file").value = ""; $("file").click(); });
 $("file").addEventListener("change", () => load(target, [...$("file").files]));
 
@@ -194,11 +359,12 @@ async function load(id, files) {
   let d;
   try { d = JSON.parse(texts[0]); } catch { return fail("Query Dump 不是合法的 JSON 文件"); }
   if (!d || typeof d.statement !== "string") return fail("这个文件不像 Query Dump：缺少 statement");
-  dump = {text: texts[0], sql: d.statement};
-  $("dumpname").textContent = files[0].name; $("dumpclear").hidden = false;
   setText("sql", d.statement);
+  dump = {text: texts[0], sql: $("sql").value, formatted: null};
+  $("dumpname").textContent = files[0].name; $("dumpclear").hidden = false;
+  drawSteps(); showStale();
 }
-$("dumpclear").addEventListener("click", () => { dump = null; $("dumpname").textContent = "未选择"; $("dumpclear").hidden = true; showStale(); });
+$("dumpclear").addEventListener("click", () => { dump = null; $("dumpname").textContent = "未选择"; $("dumpclear").hidden = true; drawSteps(); showStale(); });
 
 /* ---- 分析引擎 ---- */
 // 两种引擎都返回 {ok, data}；连不上或启动失败时抛出 Error，消息直接展示给用户
@@ -248,46 +414,87 @@ function browserEngine(cfg) {
   };
 }
 
+/* ---- 格式化 ---- */
+async function format(id) {
+  const before = $(id).value, b = document.querySelector(`[data-format=${id}]`);
+  if (!before.trim() || b.disabled) return;
+  const fresh = result && request() === analysed;  // 结果还对得上时，格式化后重新分析一次，让行号继续对应
+  b.disabled = true; b.textContent = "处理中…";
+  try {
+    const {ok, data} = await engine(JSON.stringify({format: before}));
+    if ($(id).value !== before) return;  // 等待时用户又改了内容，以用户的为准
+    if (!ok) return say(id, data.error, "warn");
+    const text = data.text.replace(/\n$/, "");
+    const tidy = text.trim() === before.trim();
+    if (!tidy) {
+      const keep = dump && id === "sql" && [dump.sql, dump.formatted].includes(before);
+      setText(id, text, true);
+      if (keep) dump.formatted = $(id).value;
+      if (fresh) await analyse(true);
+    }
+    const k = data.kept;
+    if (k.length) say(id, `${k.length} 条语句保持原样：第 ${k[0].line} 行，${k[0].reason}`, "warn");
+    else say(id, tidy ? "已经是整齐的格式" : "已格式化，可以撤销", "ok");
+  } catch (e) { fail(e.message); }
+  finally { b.disabled = false; b.textContent = "格式化"; }
+}
+for (const b of all("[data-format]")) b.addEventListener("click", () => format(b.dataset.format));
+
 /* ---- 分析 ---- */
 function request() {
   const r = {sql: $("sql").value, ddl: $("ddl").value, explain: $("explain").value, version: $("version").value};
   if (dump) {
     r.dump = dump.text;
     if (r.sql === dump.sql) r.sql = "";  // SQL 没改过时，连同 Dump 自带的执行计划一起用
+    else if (r.sql === dump.formatted) r.reformatted = true;  // 只换了排版，执行计划仍然适用
   }
   return JSON.stringify(r);
 }
-async function analyse() {
+async function analyse(quiet) {
   if (busy) return;
-  busy = true; $("go").disabled = true; $("go").textContent = "分析中…";
+  const label = $("go").firstElementChild;
+  busy = true; $("go").disabled = true; label.textContent = "分析中…";
   const body = request();
   try {
     const {ok, data} = await engine(body);
     if (!ok) fail(data.error);
-    else { result = data; analysed = body; hidden = new Set(); draw(); toResults(); }
+    else { result = data; analysed = body; if (!quiet) hidden = new Set(); draw(); if (!quiet) toResults(); }
   } catch (e) { fail(e.message); }
-  finally { busy = false; $("go").disabled = false; $("go").textContent = "开始分析"; }
+  finally { busy = false; $("go").disabled = false; label.textContent = "开始分析"; }
 }
-$("go").addEventListener("click", analyse);
-document.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); analyse(); } });
-if (BOOT.example) $("example").addEventListener("click", () => {
+$("go").addEventListener("click", () => analyse());
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); analyse(); }
+  if (e.code === "KeyF" && e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    const id = document.activeElement.id;
+    if (id === "sql" || id === "ddl") format(id); else format("sql").then(() => format("ddl"));
+  }
+});
+function example() {
   const typed = editors.some(id => $(id).value.trim()) && $("sql").value !== BOOT.example.sql;
   if (typed && !confirm("载入示例会替换现在的输入，继续吗？")) return;
   if (dump) $("dumpclear").click();
   setText("explain", ""); $("version").value = "";
   setText("sql", BOOT.example.sql); setText("ddl", BOOT.example.ddl); analyse();
-}); else $("example").hidden = true;
+}
+for (const id of ["example", "example2"]) if (BOOT.example) $(id).addEventListener("click", example); else $(id).hidden = true;
+for (const b of all(".step")) b.addEventListener("click", () => {
+  if (b.dataset.go === "explain") $("more").open = true;
+  $(b.dataset.go).focus(); $(b.dataset.go).closest(".editor").scrollIntoView({block: "nearest"});
+});
+function drawSteps() { for (const b of all(".step")) b.classList.toggle("done", !!$(b.dataset.go).value.trim()); }
 
 /* ---- 结果 ---- */
 const rich = text => text.split(/`([^`]+)`/).map((t, i) => i % 2 ? el("code", null, t) : t);
 function fail(msg) {
-  for (const x of document.querySelectorAll(".error")) x.remove();
+  for (const x of all(".error")) x.remove();
   $("out").prepend(el("div", {class: "error", role: "alert"}, msg));
   toResults();
 }
 function toResults() {
   $("out").scrollTop = 0;
-  if (matchMedia("(max-width:900px)").matches) $("out").scrollIntoView();  // 窄屏时结果在输入下方
+  if (narrow()) $("out").scrollIntoView();  // 窄屏时结果在输入下方
 }
 function showStale() {
   const s = document.querySelector(".stale");
@@ -298,48 +505,69 @@ function copyOld(text) {  // 有些浏览器不允许网页直接写剪贴板
   document.body.append(t); t.value = text; t.select();
   try { return document.execCommand("copy"); } catch { return false; } finally { t.remove(); }
 }
-function copy(text) {
+function copy(get) {
   return async e => {
-    const b = e.currentTarget;
+    const b = e.currentTarget, text = get();
+    if (!text) return;
     let ok = true;
     try { await navigator.clipboard.writeText(text); } catch { ok = copyOld(text); }
-    b.textContent = ok ? "已复制" : "复制失败"; b.focus();
+    b.textContent = ok ? "已复制" : "复制失败"; b.focus({preventScroll: true});
     setTimeout(() => { b.textContent = "复制"; }, 1500);
   };
 }
-const code = text => el("div", {class: "fix"}, el("pre", null, text), el("button", {class: "link", onclick: copy(text)}, "复制"));
+const code = text => el("div", {class: "fix"}, painted("pre", null, text), el("button", {class: "link", onclick: copy(() => text)}, "复制"));
 
+function reveal(id, line) {
+  const show = () => all(".f").filter(n => n.dataset.at === `${id}:${line}`);
+  if (!show().length) { hidden = new Set(); draw(); }  // 被筛选隐藏时先显示出来
+  all(".hit").forEach(n => n.classList.remove("hit"));
+  const hits = show();
+  hits.forEach(n => n.classList.add("hit"));
+  if (hits.length) hits[0].scrollIntoView({block: "start"});
+}
 function finding(f, editor) {
   const doc = BOOT.docs[f.rule], cond = [f.rewrite || f.condition ? BOOT.preservation[f.preservation] : "", f.condition || ""].filter(Boolean).join("。");
-  const isCode = f.suggestion.startsWith("ANALYZE TABLE");
-  return el("article", {class: "f"},
-    el("h3", null, el("span", {class: f.severity}, BOOT.severity[f.severity]), "　" + f.title),
+  const isCode = f.suggestion.startsWith("ANALYZE TABLE"), line = f.line && `第 ${f.line} 行`;
+  return el("article", {class: "f", "data-at": editor && f.line ? `${editor}:${f.line}` : null},
+    el("h3", null, el("span", {class: "sev", "data-s": f.severity}, BOOT.severity[f.severity]), el("span", {class: "t"}, f.title),
+      line && (editor ? el("button", {class: "link", title: "在左侧定位", onclick: () => jump(editor, f.line)}, line) : el("span", {class: "hint"}, line))),
     el("div", {class: "meta"},
-      f.line && (editor ? el("button", {class: "link", onclick: () => jump(editor, f.line)}, `第 ${f.line} 行`) : `第 ${f.line} 行`),
       f.table && el("span", null, f.table), (f.tier !== "SQL" || f.status !== "candidate") && el("span", null, BOOT.status[f.status]), el("span", null, f.rule),
       doc && (doc.startsWith("https://") ? el("a", {href: doc, target: "_blank", rel: "noopener noreferrer"}, "文档") : el("span", null, doc))),
-    el("p", null, rich(f.message)),
-    f.evidence && el("ul", {class: "ev"}, f.evidence.map(x => el("li", null, x))),
-    isCode ? [el("p", {class: "lab"}, "建议先收集统计信息"), code(f.suggestion)] : el("p", null, el("span", {class: "lab"}, "建议　"), rich(f.suggestion)),
-    f.rewrite && code(f.rewrite),
-    cond && el("p", {class: "note"}, cond));
+    el("div", {class: "two"},
+      el("div", {class: "why"}, el("p", null, rich(f.message)), f.evidence && el("ul", {class: "ev"}, f.evidence.map(x => el("li", null, x)))),
+      el("div", {class: "do"},
+        isCode ? [el("p", {class: "lab"}, "建议先收集统计信息"), code(f.suggestion)] : el("p", null, el("span", {class: "lab"}, "建议　"), rich(f.suggestion)),
+        f.rewrite && code(f.rewrite),
+        cond && el("p", {class: "note"}, cond))));
+}
+function dots(id, findings) {
+  clearDots(id);
+  const by = {}, rows = gutterOf(id).children;
+  for (const f of findings) if (f.line && rows[f.line - 1]) (by[f.line] = by[f.line] || []).push(f);
+  for (const [line, fs] of Object.entries(by)) {
+    const n = rows[line - 1];
+    n.dataset.s = ORDER.find(s => fs.some(f => f.severity === s));
+    n.title = fs.map(f => f.title).join("\n") + "\n点击查看";
+  }
+  sent[id] = by;
 }
 
 function draw() {
-  const all = [...result.statements.flatMap(s => s.findings), ...result.tables];
+  const place = f => ({[BOOT.sqlName]: "sql", [BOOT.ddlName]: "ddl"}[f.source]);
+  const inSql = result.statements.flatMap(s => s.findings), every = [...inSql, ...result.tables];
   const show = f => !hidden.has(f.severity);
-  const chips = ORDER.map(s => [s, all.filter(f => f.severity === s).length]).filter(([, n]) => n).map(([s, n]) =>
-    el("button", {class: "chip", "aria-pressed": String(!hidden.has(s)), title: "点击显示或隐藏",
+  const chips = ORDER.map(s => [s, every.filter(f => f.severity === s).length]).filter(([, n]) => n).map(([s, n]) =>
+    el("button", {class: "chip", "data-s": s, "aria-pressed": String(!hidden.has(s)), title: "点击显示或隐藏",
       onclick: () => { hidden.has(s) ? hidden.delete(s) : hidden.add(s); draw(); }},
-      el("span", {class: s}, BOOT.severity[s]), " ", el("b", null, String(n))));
-  const parts = [
-    el("div", {class: "top"}, chips.length ? chips : el("b", null, "没有发现问题"), el("span", {class: "sp"}),
-      el("button", {class: "link", onclick: save}, "下载报告")),
-    el("p", {class: "stale", hidden: ""}, "输入已经改过，下面还是上一次的结果。"),
-  ];
+      el("span", null, BOOT.severity[s]), " ", el("b", null, String(n))));
+  const parts = [el("div", {class: "top"},
+    el("div", {class: "sum"}, chips.length ? chips : el("b", null, "　没有发现问题"), el("span", {class: "hint"}, result.summary.split("；")[0]),
+      el("span", {class: "sp"}), el("button", {class: "link", onclick: save}, "下载报告")),
+    el("p", {class: "stale", hidden: ""}, "输入已经改过，下面还是上一次的结果。", el("button", {class: "link", onclick: () => analyse()}, "重新分析")))];
   result.statements.forEach((s, i) => {
-    parts.push(el("h2", null, `第 ${i + 1} 条语句`),
-      el("button", {class: "stmt", title: "在左侧定位", onclick: () => jump("sql", s.line)}, s.preview));
+    parts.push(el("button", {class: "sec", title: "在左侧定位", onclick: () => jump("sql", s.line)},
+      el("h2", null, `第 ${i + 1} 条语句`, el("span", {class: "hint"}, `第 ${s.line} 行起`)), painted("span", {class: "stmt"}, s.preview)));
     if (s.not_analysed) { parts.push(el("p", {class: "note"}, "未分析：" + s.not_analysed)); return; }
     const fs = s.findings.filter(show);
     parts.push(...fs.map(f => finding(f, "sql")));
@@ -348,9 +576,14 @@ function draw() {
     parts.push(...s.notes.map(n => el("p", {class: "note"}, n)));
   });
   const ts = result.tables.filter(show);
-  if (ts.length) parts.push(el("h2", null, "建表语句检查"),
-    ...ts.map(f => finding(f, {[BOOT.sqlName]: "sql", [BOOT.ddlName]: "ddl"}[f.source])));
+  if (ts.length) parts.push(el("div", {class: "sec"}, el("h2", null, "建表语句检查")), ...ts.map(f => finding(f, place(f))));
+  const at = $("out").scrollTop;
   $("out").replaceChildren(...parts);
+  $("out").scrollTop = at;
+  if (request() === analysed) {
+    dots("sql", [...inSql, ...result.tables.filter(f => place(f) === "sql")]);
+    dots("ddl", result.tables.filter(f => place(f) === "ddl"));
+  }
   showStale();
 }
 function save() {
@@ -358,6 +591,7 @@ function save() {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+for (const id of editors) changed(id);
 const engine = BOOT.engine ? browserEngine(BOOT.engine) : serverEngine();
 </script>
 </body>
